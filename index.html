@@ -14,7 +14,7 @@
   }
   :root{ box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px); }
   *,*::before,*::after{ box-sizing:inherit; }
-  html{ scroll-padding-top:env(safe-area-inset-top,0px); scrollbar-gutter:stable; }   /* a scroll bar appearing never shifts the layout */
+  html{ scroll-padding-top:env(safe-area-inset-top,0px); }
   body{
     margin:0; background:var(--bg); color:var(--ink);
     font-family:"Hanken Grotesk", "Helvetica Neue", Helvetica, Arial, sans-serif;
@@ -223,6 +223,15 @@
   .refs li{ padding-left:1.5em; text-indent:-1.5em; margin:.3rem 0; overflow-wrap:anywhere; }
   .refs a{ color:var(--muted); }
   .howto-p{ margin:0; font-size:.9rem; line-height:1.5; color:var(--ink); max-width:62ch; }
+  /* Enlarged album cover: centred over a dimmed page */
+  .zoomable{ cursor:zoom-in; }
+  .zoomable:focus-visible{ outline:2px solid var(--ink); outline-offset:2px; }
+  .lightbox{ border:0; padding:0; margin:auto; background:transparent; max-width:none; max-height:none; overflow:visible; cursor:zoom-out; }
+  .lightbox:focus, .lightbox:focus-visible{ outline:none; }
+  .lightbox::backdrop{ background:rgba(24,22,18,.55); animation:lbFade .2s ease both; }
+  .lightbox img{ display:block; width:min(80vw, 80vh); height:min(80vw, 80vh); object-fit:cover; box-shadow:0 18px 60px rgba(0,0,0,.35); transform-origin:0 0; }
+  @keyframes lbFade{ from{ opacity:0; } }
+  @media (prefers-reduced-motion: reduce){ .lightbox::backdrop{ animation:none; } }
   footer{ max-width:1360px; margin:0 auto; padding:2rem 1.5rem; color:var(--faint); font-size:.8rem; border-top:1px solid var(--line); }
   footer .linkish{ color:var(--faint); }
 
@@ -373,6 +382,7 @@
       <li>Steve Lacy. (2026). <i>Oh yeah?</i> [Album]. RCA Records.</li>
   </ul>
 </dialog>
+<dialog class="lightbox" id="lightbox" aria-label="Album cover"><img id="lightImg" alt=""></dialog>
 <div id="tip" hidden></div>
 <canvas id="fly" hidden aria-hidden="true"></canvas>
 <div class="bar" id="bar" hidden>
@@ -1253,6 +1263,7 @@
         const cell = document.createElement('div'); cell.className = 'cell';
         cell.innerHTML = '<div class="strip" tabindex="0" role="button"><canvas></canvas></div><div class="cell-head"><img alt="" hidden><div class="t"><button class="open"></button><span class="sub"></span></div><button class="btn small load">Load</button></div>';
         al.cell = cell; al.thumb = cell.querySelector('img'); al.sub = cell.querySelector('.sub');
+        zoomable(al.thumb, () => al.name + ' cover');
         al.loadBtn = cell.querySelector('.load'); al.stripBox = cell.querySelector('.strip'); al.cv = cell.querySelector('canvas');
         const open = cell.querySelector('.open'); open.textContent = al.name; open.title = al.name;
         open.addEventListener('click', () => openAlbum(al));
@@ -2107,6 +2118,48 @@
   $('microX').addEventListener('click', closeMicro);
   const refs = $('refs');
   document.querySelectorAll('.refs-open').forEach(b => b.addEventListener('click', () => refs.showModal()));
+  // Album covers enlarge when clicked
+  const lightbox = $('lightbox'), lightImg = $('lightImg');
+  // The cover grows out of the one that was clicked and shrinks back into it when closed
+  let coverFrom = null, coverAnim = null, coverClosing = false;
+  const visibleRect = el => { if (!el || !el.isConnected) return null; const r = el.getBoundingClientRect(); return r.width && r.height && r.bottom > 0 && r.top < innerHeight ? r : null; };
+  // the transform that puts the big cover exactly over a small one
+  function overRect(r){
+    const b = lightImg.getBoundingClientRect();
+    return 'translate(' + (r.left - b.left) + 'px,' + (r.top - b.top) + 'px) scale(' + (r.width / b.width) + ',' + (r.height / b.height) + ')';
+  }
+  function openCover(src, label, fromEl){
+    if (!src) return;
+    hideTip(); coverFrom = fromEl || null; coverClosing = false;
+    if (coverAnim) coverAnim.cancel();
+    lightImg.src = src; lightImg.alt = label || 'Album cover'; lightbox.showModal();
+    const r = visibleRect(coverFrom);
+    if (r && !reducedMotion() && lightImg.animate){
+      coverAnim = lightImg.animate([{ transform: overRect(r), boxShadow:'0 0 0 rgba(0,0,0,0)' }, { transform:'none' }],
+        { duration:320, easing:'cubic-bezier(.2,.7,.2,1)' });
+    }
+  }
+  function closeCover(){
+    if (!lightbox.open || coverClosing) return;
+    const r = visibleRect(coverFrom);
+    if (!r || reducedMotion() || !lightImg.animate){ lightbox.close(); return; }
+    coverClosing = true;
+    if (coverAnim) coverAnim.cancel();
+    coverAnim = lightImg.animate([{ transform:'none' }, { transform: overRect(r), boxShadow:'0 0 0 rgba(0,0,0,0)' }],
+      { duration:280, easing:'cubic-bezier(.4,0,.6,1)', fill:'forwards' });
+    try { lightbox.animate([{ opacity:1 }, { opacity:0 }], { duration:280, easing:'ease', pseudoElement:'::backdrop', fill:'forwards' }); } catch (e){}
+    coverAnim.onfinish = () => { lightbox.close(); coverAnim.cancel(); coverAnim = null; coverClosing = false; lightbox.getAnimations({ subtree:true }).forEach(a => a.cancel()); };
+  }
+  lightbox.addEventListener('click', closeCover);
+  lightbox.addEventListener('cancel', e => { e.preventDefault(); closeCover(); });   // Esc
+  function zoomable(img, label){
+    img.classList.add('zoomable'); img.tabIndex = 0; img.setAttribute('role', 'button');
+    img.addEventListener('click', e => { e.stopPropagation(); openCover(img.currentSrc || img.src, label(), img); });
+    img.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); e.stopPropagation(); openCover(img.currentSrc || img.src, label(), img); } });
+  }
+  zoomable($('albumCover'), () => S.album ? S.album.name + ' cover' : '');
+  zoomable($('songCover'), () => S.song ? S.song.album.name + ' cover' : '');
+  zoomable($('barCover'), () => S.play ? S.play.album.name + ' cover' : '');
   const howto = $('howto');
   $('howtoOpen').addEventListener('click', () => howto.showModal());
   $('howtoClose').addEventListener('click', () => howto.close());
@@ -2160,7 +2213,7 @@
 
   document.addEventListener('keydown', e => {
     const inControl = e.target.closest && e.target.closest('input, button, textarea, select');
-    if (refs.open || howto.open) return;   // the references box handles its own keys
+    if (refs.open || howto.open || lightbox.open) return;   // the references box handles its own keys
     if (e.key === 'Escape'){
       if (S.view === 'song'){ e.preventDefault(); if (S.microOpen) closeMicro(); else backToAlbum(); return; }
       if (S.view === 'album'){ e.preventDefault(); backToOverview(); return; }
