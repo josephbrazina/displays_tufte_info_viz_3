@@ -161,10 +161,20 @@
   .plot{ position:relative; margin-top:1rem; }
   .plot canvas{ margin:0 auto; cursor:crosshair; }
   #tip{ position:fixed; z-index:20; pointer-events:none; background:rgba(17,17,17,.9); color:#fff; font-size:11px; font-weight:500; padding:2px 7px; white-space:nowrap; font-variant-numeric:tabular-nums; }
-  .micro{ margin-top:2.5rem; padding-top:1.5rem; border-top:1px solid var(--line); }
-  .micro-head{ display:flex; align-items:baseline; gap:1.25rem; flex-wrap:wrap; }
+  /* Song stage: the whole song sits centred; a close-up slides it left and takes the right-hand side */
+  .stage{ position:relative; }
+  #cv{ transform-origin:50% 50%; }
+  .stage.anim #cv{ transition:transform .8s cubic-bezier(.65,0,.35,1); }
+  .micro{ margin-top:1.5rem; }                       /* narrow screens: close-up sits below */
+  .stage.split .micro{ position:absolute; margin:0; }
+  #microPlot{ margin:0; }
+  #mcv{ transition:opacity .2s; }
+  .micro-head{ display:flex; align-items:baseline; gap:1.25rem; flex-wrap:wrap; margin-top:.4rem; }
   .micro-head h2{ font-size:1rem; font-weight:500; margin:0; font-variant-numeric:tabular-nums; }
-  .micro .plot{ margin-top:.75rem; }
+  #fly{ position:fixed; left:0; top:0; width:100vw; height:100vh; pointer-events:none; z-index:4; }
+  .enter{ animation:enterFade .55s ease both; }
+  @keyframes enterFade{ from{ opacity:0; } }
+  @media (prefers-reduced-motion: reduce){ .stage.anim #cv{ transition:none; } .enter{ animation:none; } }
 
   .refs{ max-width:44rem; width:calc(100% - 2rem); max-height:calc(100dvh - 3rem); border:1px solid var(--line); border-radius:2px; padding:1.25rem 1.5rem 1.5rem; background:var(--bg); color:var(--ink); box-shadow:0 12px 40px rgba(0,0,0,.18); }
   .refs::backdrop{ background:rgba(17,17,17,.35); }
@@ -254,15 +264,17 @@
     <p class="meta" id="songMeta"></p>
     <h1 id="songTitle"></h1>
     <div class="legend" id="songBands"></div>
-    <div class="plot" id="plot" tabindex="0" role="slider" aria-label="Playback position" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="0:00">
-      <canvas id="cv"></canvas>
+    <div class="stage" id="stage">
+      <div class="plot" id="plot" tabindex="0" role="slider" aria-label="Playback position" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="0:00">
+        <canvas id="cv"></canvas>
+      </div>
+      <section class="micro" id="micro" hidden aria-labelledby="microTitle">
+        <div class="plot" id="microPlot"><canvas id="mcv"></canvas></div>
+      </section>
     </div>
-    <p class="hint">Click to play from that spot. Double-click anywhere on the circle for a 20-second close-up that follows the song as it plays. <kbd>Space</kbd> plays or pauses, <kbd>←</kbd> <kbd>→</kbd> skip five seconds, <kbd>Esc</kbd> goes back.</p>
-    <section class="micro" id="micro" hidden>
-      <div class="micro-head"><h2 id="microTitle"></h2><button class="ghost" id="closeMicro">Hide close-up</button></div>
-      <div class="plot" id="microPlot"><canvas id="mcv"></canvas></div>
-      <p class="hint">The close-up always shows the 20 seconds around the playhead, which sits at 6 o’clock while the song plays. Click the song’s circle above to jump anywhere; the close-up follows. Click inside the close-up to play from that exact moment.</p>
-    </section>
+    <div class="micro-head" id="microHead" hidden><h2 id="microTitle"></h2><button class="ghost" id="closeMicro">Hide close-up</button></div>
+    <p class="hint">Click to play from that spot. Double-click anywhere on the circle to pull out a 20-second close-up beside it that follows the song as it plays. <kbd>Space</kbd> plays or pauses, <kbd>←</kbd> <kbd>→</kbd> skip five seconds, <kbd>Esc</kbd> hides the close-up or goes back.</p>
+    <p class="hint" id="microHint" hidden>The close-up always shows the 20 seconds around the playhead, which sits at 6 o’clock while the song plays; the outlined slice on the whole song marks where it comes from. Click the whole song to jump anywhere and the close-up follows. Click inside the close-up to play from that exact moment.</p>
   </section>
 </main>
 
@@ -299,6 +311,7 @@
   </ul>
 </dialog>
 <div id="tip" hidden></div>
+<canvas id="fly" hidden aria-hidden="true"></canvas>
 <div class="bar" id="bar" hidden>
   <button class="play" id="play" aria-label="Play">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path id="icon" d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg>
@@ -322,6 +335,7 @@
 
   const $ = id => document.getElementById(id);
   const cv = $('cv'), mcv = $('mcv'), plot = $('plot'), microEl = $('micro'), icon = $('icon');
+  const stage = $('stage'), microHead = $('microHead'), microHint = $('microHint'), fly = $('fly');
   const FONT = '"Hanken Grotesk", "Helvetica Neue", Helvetica, Arial, sans-serif';
 
   const S = {
@@ -793,7 +807,9 @@
     return { size, cx:size/2, cy:size/2, R1:R, R0:R*0.46, rb:R*0.27, A:R*0.15 };
   }
   function polarAt(e, canvas, G){
-    const b = canvas.getBoundingClientRect(), dx = e.clientX - b.left - G.cx, dy = e.clientY - b.top - G.cy;
+    // Works while the canvas is scaled by a CSS transform (the song slid aside for its close-up)
+    const b = canvas.getBoundingClientRect(), k = b.width / G.size || 1;
+    const dx = (e.clientX - b.left)/k - G.cx, dy = (e.clientY - b.top)/k - G.cy;
     let a = Math.atan2(dx, -dy); if (a < 0) a += TAU;
     return { r: Math.hypot(dx, dy), f: a / TAU };
   }
@@ -880,6 +896,100 @@
     tip.style.left = x + 'px'; tip.style.top = (e.clientY + 14) + 'px';
   }
   function hideTip(){ tip.hidden = true; }
+
+  // ---------- Transitions ----------
+  // One overlay canvas over the whole window carries every moving picture between views.
+  const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const ease = p => p < 0.5 ? 4*p*p*p : 1 - Math.pow(-2*p + 2, 3)/2;
+  const lerp = (a, b, e) => a + (b - a)*e;
+  let flyToken = 0, flyDone = null;
+  function animate(dur, frame, done){
+    cancelFly();
+    const tok = ++flyToken, t0 = performance.now(), dpr = window.devicePixelRatio || 1;
+    fly.width = Math.round(window.innerWidth*dpr); fly.height = Math.round(window.innerHeight*dpr); fly.hidden = false;
+    const g = fly.getContext('2d');
+    flyDone = () => { flyDone = null; g.setTransform(1,0,0,1,0,0); g.clearRect(0, 0, fly.width, fly.height); fly.hidden = true; if (done) done(); };
+    const step = now => {
+      if (tok !== flyToken) return;
+      const p = reducedMotion() ? 1 : Math.min(1, (now - t0)/dur);
+      g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      frame(g, p);
+      if (p < 1) requestAnimationFrame(step); else flyDone();
+    };
+    requestAnimationFrame(step);
+  }
+  function cancelFly(){ flyToken++; if (flyDone) flyDone(); }
+  const copyCanvas = c => { const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; o.getContext('2d').drawImage(c, 0, 0); return o; };
+  // Where an irisgram's ring sits on screen: centre and outer radius, whatever the canvas padding or scale
+  const ringOf = (rect, G) => { const k = rect.width / G.size; return { x: rect.left + G.cx*k, y: rect.top + G.cy*k, R: G.R1*k }; };
+  // Draw a snapshot so that its ring lands at (x, y) with outer radius R
+  function drawSnap(g, img, G, x, y, R, alpha){
+    if (alpha <= 0) return;
+    const k = R / G.R1; g.globalAlpha = alpha;
+    g.drawImage(img, x - G.cx*k, y - G.cy*k, G.size*k, G.size*k); g.globalAlpha = 1;
+  }
+  // Draw the angular range [i0, i1] of an irisgram image (fractions of the circle) remapped onto
+  // [c0, c1], with its ring centred at (x, y) and outer radius R. Narrow slices are each rotated
+  // into place, so a long arc can fold into a short one (or a slice can open into a full circle).
+  function drawFan(g, img, G, x, y, R, i0, i1, c0, c1, n, alpha){
+    if (alpha <= 0) return;
+    const k = R / G.R1, r0 = Math.max(0, G.rb - G.A - 2), r1 = G.R1 + 0.5;
+    const w = Math.abs(c1 - c0)*TAU/n*1.08 + 0.004;
+    g.globalAlpha = alpha;
+    for (let i = 0; i < n; i++){
+      const u = (i + 0.5)/n, aImg = angOf(lerp(i0, i1, u)), a = angOf(lerp(c0, c1, u));
+      g.save(); g.translate(x, y); g.scale(k, k);
+      g.beginPath(); g.arc(0, 0, r1, a - w/2, a + w/2); g.arc(0, 0, r0, a + w/2, a - w/2, true); g.closePath(); g.clip();
+      g.rotate(a - aImg);
+      g.drawImage(img, -G.cx, -G.cy, G.size, G.size);
+      g.restore();
+    }
+    g.globalAlpha = 1;
+  }
+  const inView = r => r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth;
+  function enter(el){ el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); }
+
+  // Album → song: the other songs fade away while the chosen one slides to the centre
+  function openSongAnimated(t){
+    if (S.view !== 'album' || !t.L || reducedMotion()){ openSong(t); return; }
+    const items = S.album.tracks.filter(x => x.L && x.cv && x.li).map(x => {
+      return { x, rect: x.cv.getBoundingClientRect(), G: x.L.G, img: copyCanvas(x.cv), no: String(x.no), name: x.title,
+               noR: x.li.querySelector('.no').getBoundingClientRect(), lab: x.li.querySelector('.name').getBoundingClientRect() };
+    }).filter(o => inView(o.rect) || o.x === t);
+    const sel = items.find(o => o.x === t);
+    openSong(t);
+    enter($('vSong'));
+    cv.style.opacity = 0;
+    const C = colors();
+    animate(700, (g, p) => {
+      const e = ease(p), fade = 1 - Math.min(1, p/0.55);
+      items.forEach(o => {
+        if (o !== sel){ const r = ringOf(o.rect, o.G); drawSnap(g, o.img, o.G, r.x, r.y, r.R*(1 - 0.06*(1 - fade)), fade); }
+        if (fade > 0){   // song labels fade with their circles
+          g.globalAlpha = fade; g.textBaseline = 'top'; g.font = '500 14.4px ' + FONT;
+          g.fillStyle = C.faint; g.fillText(o.no, o.noR.left, o.noR.top + 1);
+          g.fillStyle = C.ink; g.fillText(o.name, o.lab.left, o.lab.top + 1, Math.max(10, o.lab.width));
+          g.globalAlpha = 1;
+        }
+      });
+      const a = ringOf(sel.rect, sel.G), b = ringOf(cv.getBoundingClientRect(), S.layout.G);
+      const cf = p < 0.78 ? 0 : (p - 0.78)/0.22;   // hand over to the live drawing at the end
+      cv.style.opacity = cf;
+      drawSnap(g, sel.img, sel.G, lerp(a.x, b.x, e), lerp(a.y, b.y, e), lerp(a.R, b.R, e), 1 - cf);
+    }, () => { cv.style.opacity = ''; });
+  }
+  // Song → album: the song slides back into its place in the grid while the others fade back in
+  function flyBackToTile(t, from){
+    if (!t.cv || !t.L || reducedMotion()) return;
+    enter($('vAlbum'));
+    t.cv.style.opacity = 0;
+    animate(700, (g, p) => {
+      const e = ease(p), a = ringOf(from.rect, from.G), b = ringOf(t.cv.getBoundingClientRect(), t.L.G);
+      const cf = p < 0.78 ? 0 : (p - 0.78)/0.22;
+      t.cv.style.opacity = cf;
+      drawSnap(g, from.img, from.G, lerp(a.x, b.x, e), lerp(a.y, b.y, e), lerp(a.R, b.R, e), 1 - cf);
+    }, () => { t.cv.style.opacity = ''; });
+  }
 
   // Three-band waveform: lows (kicks, bass), mids (vocals, instruments), highs (hi-hats, cymbals).
   // Each band has its own fixed scale, the same for every song and album, because highs naturally
@@ -1060,7 +1170,7 @@
       const h = ar ? '#' + slug(ar.name) : ' ';
       try { history.replaceState(null, '', h === ' ' ? location.pathname + location.search : h); } catch(e){}
     }
-    if (S.view !== 'overview'){ S.micro = null; microEl.hidden = true; showView('overview'); }
+    if (S.view !== 'overview'){ resetMicro(); showView('overview'); }
     applyFocus();
     window.scrollTo(0, 0);
     if (ar) ar.albums.forEach(queueAlbum);   // their albums start loading right away
@@ -1151,11 +1261,37 @@
     });
   }
   function backToOverview(){
-    S.micro = null; microEl.hidden = true; hideTip();
-    if (S.album) S.album.tracks.forEach(t => { t.base = null; t.sbase = null; });  // free memory
+    const al = S.album;
+    // From the album view, snapshot every song so each can fold back into its slice of the album's circle
+    const songs = S.view === 'album' && al && al.status === 'ready' && al.bounds && !reducedMotion()
+      ? al.bounds.filter(b => b.t.L && b.t.cv && b.t.status === 'ready').map(b => ({ b, G: b.t.L.G, rect: b.t.cv.getBoundingClientRect(), img: copyCanvas(b.t.cv), arc: songArc(b.t) }))
+      : null;
+    cancelFly(); resetMicro(); hideTip();
+    if (al) al.tracks.forEach(t => { t.base = null; t.sbase = null; });  // free memory
     showView('overview'); sizeCells();
-    if (S.album) S.album.stripBox.scrollIntoView({ block:'center' });
-    if (S.album) S.album.stripBox.focus({ preventScroll:true });
+    if (al) al.stripBox.scrollIntoView({ block:'center' });
+    if (al) al.stripBox.focus({ preventScroll:true });
+    if (songs && songs.length) foldIntoAlbum(al, songs);
+  }
+  // Album → overview: each song's irisgram travels to the album's circle and closes up into the
+  // arc it fills there, so the songs join end to end into the whole album again
+  function foldIntoAlbum(al, songs){
+    enter($('vOverview'));
+    al.cv.style.opacity = 0;
+    animate(900, (g, p) => {
+      if (!al.L) return;
+      const dest = ringOf(al.cv.getBoundingClientRect(), al.L.G);   // read live: the layout may still be settling
+      const cf = p < 0.8 ? 0 : (p - 0.8)/0.2;
+      al.cv.style.opacity = cf;
+      songs.forEach((o, i) => {
+        // a slight stagger, so the songs arrive one after another around the circle
+        const q = Math.max(0, Math.min(1, (p - i*0.25/songs.length) / 0.75)), e = ease(q);
+        const src = ringOf(o.rect, o.G);
+        const d0 = o.b.start/al.dur, d1 = o.b.end/al.dur;
+        drawFan(g, o.img, o.G, lerp(src.x, dest.x, e), lerp(src.y, dest.y, e), lerp(src.R, dest.R, e),
+          0, o.arc, lerp(0, d0, e), lerp(o.arc, d1, e), 24, 1 - cf);
+      });
+    }, () => { al.cv.style.opacity = ''; drawCell(al); });
   }
   const songArc = t => ARC * (t.dur || 0) / (t.album.maxSong || 1);
   function buildGrid(al){
@@ -1172,7 +1308,7 @@
         if (p.f > arc || p.r < G.rb - G.A - 4 || p.r > G.R1 + 6) return null;
         return { f: p.f, at: p.f / arc * t.dur };
       };
-      t.cv.addEventListener('pointerdown', tapper(e => { const h = hit(e); if (h) playTrack(t, h.at); }, () => { if (t.status === 'ready'){ hideTip(); openSong(t); } }));
+      t.cv.addEventListener('pointerdown', tapper(e => { const h = hit(e); if (h) playTrack(t, h.at); }, () => { if (t.status === 'ready'){ hideTip(); openSongAnimated(t); } }));
       t.cv.addEventListener('pointermove', e => {
         if (e.pointerType === 'touch') return;
         t.hover = hit(e);
@@ -1182,7 +1318,7 @@
       t.cv.addEventListener('pointerleave', () => { t.hover = null; hideTip(); drawTile(t); });
       t.box.addEventListener('keydown', e => {
         if (t.status !== 'ready') return;
-        if (e.key === 'Enter'){ e.preventDefault(); e.stopPropagation(); openSong(t); }
+        if (e.key === 'Enter'){ e.preventDefault(); e.stopPropagation(); openSongAnimated(t); }
         else if (e.key === ' '){ e.preventDefault(); e.stopPropagation(); if (S.play === t) toggle(); else playTrack(t, 0); }
       });
       grid.appendChild(li);
@@ -1222,7 +1358,7 @@
   // ---------- Song view ----------
   function openSong(t){
     if (S.song && S.song !== t) S.song.sbase = null;
-    S.song = t; S.micro = null; microEl.hidden = true; S.hover = null;
+    S.song = t; resetMicro(); S.hover = null;
     $('songTitle').textContent = t.title;
     $('songMeta').textContent = t.album.artist.name + ', ' + t.album.name + ', song ' + t.no + ' of ' + t.album.tracks.length + ', ' + fmt(t.dur);
     plot.setAttribute('aria-valuemax', Math.round(t.dur));
@@ -1233,10 +1369,15 @@
     plot.focus({ preventScroll:true });
   }
   function backToAlbum(){
-    if (S.song) S.song.sbase = null;
-    S.micro = null; microEl.hidden = true; S.hover = null; hideTip();
+    const t = S.song;
+    // Snapshot the whole song where it sits now (centred, or slid aside for a close-up) before leaving
+    const from = S.view === 'song' && t && S.layout && !reducedMotion() ? { rect: cv.getBoundingClientRect(), G: S.layout.G, img: copyCanvas(cv) } : null;
+    cancelFly();
+    if (t) t.sbase = null;
+    resetMicro(); S.hover = null; hideTip();
     showView('album'); sizeTiles();
-    if (S.song && S.song.li){ S.song.li.scrollIntoView({ block:'center' }); S.song.box.focus({ preventScroll:true }); }
+    if (t && t.li){ t.li.scrollIntoView({ block:'center' }); t.box.focus({ preventScroll:true }); }
+    if (from && t) flyBackToTile(t, from);
   }
   function sizeSong(){
     if (S.view !== 'song') return;
@@ -1247,8 +1388,36 @@
     const dpr = window.devicePixelRatio || 1;
     cv.width = cv.height = Math.round(size*dpr); cv.style.width = cv.style.height = size + 'px';
     S.layout = { size, dpr, G: irisGeom(size, 34) };
+    applyStage();
     sizeMicro();
     drawSong();
+  }
+  // With a close-up open, the whole song slides left (and shrinks only if both can't fit) and the
+  // close-up takes the right-hand side at the same size. On narrow screens the close-up sits below.
+  const GAP = 48;
+  function stageLayout(){
+    const W = stage.clientWidth, S0 = S.layout.size, s = Math.floor(Math.min(S0, (W - GAP)/2));
+    if (s < 280) return { split:false, size: Math.round(Math.max(300, Math.min(W, window.innerHeight*0.72))) };
+    return { split:true, size:s, shift: GAP/2 + s/2, k: s/S0, left: W/2 + GAP/2, top: plot.offsetTop + (S0 - s)/2 };
+  }
+  function applyStage(){
+    if (!S.layout) return;
+    const L = S.microOpen ? stageLayout() : null;
+    S.stage = L;
+    const split = !!(L && L.split);
+    stage.classList.toggle('split', split);
+    cv.style.transform = split ? 'translateX(' + (-L.shift) + 'px) scale(' + L.k + ')' : '';
+    if (split){ Object.assign(microEl.style, { left: L.left + 'px', top: L.top + 'px', width: L.size + 'px' }); microHead.style.paddingLeft = L.left + 'px'; }
+    else { microEl.style.left = microEl.style.top = microEl.style.width = ''; microHead.style.paddingLeft = ''; }
+  }
+  let animT;
+  function stageAnim(){ stage.classList.add('anim'); clearTimeout(animT); animT = setTimeout(() => stage.classList.remove('anim'), 850); }
+  // Close the close-up at once, with no animation (leaving the song view)
+  function resetMicro(){
+    S.micro = null; S.microOpen = false; S.fly = null;
+    microEl.hidden = true; microHead.hidden = true; microHint.hidden = true; mcv.style.opacity = '';
+    clearTimeout(animT); stage.classList.remove('anim', 'split'); cv.style.transform = '';
+    microEl.style.left = microEl.style.top = microEl.style.width = ''; microHead.style.paddingLeft = '';
   }
   // Frequency labels sit in the gap at 12 o'clock; time labels run around the outside
   function irisLabels(g, G, fmax, ticks, C){
@@ -1287,6 +1456,12 @@
     if (S.micro && S.micro.t === t){
       const mc = mine ? time : S.micro.center;
       const f0 = ARC*Math.max(0, mc - WIN/2)/t.dur, f1 = ARC*Math.min(t.dur, mc + WIN/2)/t.dur;
+      if (S.fly){   // the slice leaves a gap that closes again as it settles on the right
+        const al = 0.85*Math.sin(Math.PI*S.fly.p);
+        if (al > 0.01){ g.save(); g.globalAlpha = al; g.fillStyle = C.bg; g.beginPath();
+          g.arc(G.cx, G.cy, G.R1 + 0.5, angOf(f0), angOf(f1)); g.arc(G.cx, G.cy, G.rb - G.A - 2, angOf(f1), angOf(f0), true);
+          g.closePath(); g.fill(); g.restore(); }
+      }
       wedge(g, G, f0, f1, G.R0, G.R1, '#ffffff');
       wedge(g, G, f0, f1, G.rb - G.A - 2, G.rb + G.A + 2, C.ink);
     }
@@ -1302,10 +1477,9 @@
   // so each frame only computes the few new columns that have scrolled into view.
   async function openMicro(e){
     const t = S.song, h = songHit(e); if (!h) return;
-    $('microTitle').textContent = 'Loading close-up…';
-    microEl.hidden = false;
+    if (!S.microOpen){ $('microTitle').textContent = 'Loading close-up…'; microHead.hidden = false; }
     let cur;
-    try { cur = await ensureDecoded(t); } catch (err){ $('microTitle').textContent = 'This song couldn’t be decoded for a close-up.'; return; }
+    try { cur = await ensureDecoded(t); } catch (err){ $('microTitle').textContent = 'This song couldn’t be decoded for a close-up.'; microHead.hidden = false; return; }
     if (S.song !== t || S.view !== 'song') return;
     if (!S.micro || S.micro.t !== t){
       const sr = cur.buf.sampleRate, fmax = Math.min(FMAX, sr/2), ratio = fmax / FMIN, total = Math.ceil(t.dur * MCPS);
@@ -1323,9 +1497,29 @@
         wb: P.wb };
     }
     S.micro.center = h.at;
+    // The song slides left while the selected 20 seconds are pulled out of it and opened into
+    // the close-up on the right
+    S.microOpen = true; microEl.hidden = false; microHead.hidden = false; microHint.hidden = false;
     $('microTitle').textContent = 'Close-up: the 20 seconds around the playhead';
-    sizeMicro(); drawSong();
-    microEl.scrollIntoView({ block:'nearest' });
+    stageAnim(); applyStage(); sizeMicro();
+    mcv.style.opacity = 0;
+    drawSong();
+    pullOutMicro();
+  }
+  function pullOutMicro(){
+    const M = S.micro; if (!M) return;
+    S.fly = { p:0 };
+    const F = S.fly;
+    animate(800, (g, p) => {
+      if (S.fly !== F || !S.micro || !S.mlayout || S.view !== 'song') return;
+      F.p = p;
+      drawSong();   // also advances the close-up, which fills in while it flies
+      const e = ease(p), t = M.t, Gs = S.layout.G, Gm = S.mlayout.G;
+      const a = ringOf(cv.getBoundingClientRect(), Gs), b = ringOf(mcv.getBoundingClientRect(), Gm);
+      const c = M.shown !== undefined ? M.shown : M.center;
+      const fs0 = ARC*(c - WIN/2)/t.dur, fs1 = ARC*(c + WIN/2)/t.dur;
+      drawFan(g, mcv, Gm, lerp(a.x, b.x, e), lerp(a.y, b.y, e), lerp(a.R, b.R, e), 0, ARC, lerp(fs0, 0, e), lerp(fs1, ARC, e), 60, 1);
+    }, () => { if (S.fly === F){ S.fly = null; mcv.style.opacity = ''; drawSong(); } });
   }
   // One set of buffers, grown when a longer song needs it, so switching songs allocates nothing new
   let POOL = null;
@@ -1356,12 +1550,17 @@
     }
     M.done[c] = 1;
   }
-  function closeMicro(){ S.micro = null; microEl.hidden = true; drawSong(); }
+  // Hiding the close-up slides the whole song back to the centre
+  function closeMicro(){
+    cancelFly();
+    S.micro = null; S.microOpen = false; S.fly = null;
+    microEl.hidden = true; microHead.hidden = true; microHint.hidden = true;
+    stageAnim(); applyStage(); drawSong();
+  }
   // Precompute, for every pixel of the ring, where it falls in the window (0–1) and which frequency row it shows
   function sizeMicro(){
-    if (!S.micro || microEl.hidden || !S.layout) return;
-    const w = mcv.parentElement.clientWidth;
-    const size = Math.round(Math.max(300, Math.min(w, window.innerHeight*0.72)));
+    if (!S.micro || !S.microOpen || !S.layout) return;
+    const size = S.stage ? S.stage.size : Math.round(Math.max(300, Math.min(stage.clientWidth, window.innerHeight*0.72)));
     const dpr = Math.min(1.5, window.devicePixelRatio || 1);
     mcv.width = mcv.height = Math.round(size*dpr); mcv.style.width = mcv.style.height = size + 'px';
     const G = irisGeom(size, 34), px = Math.round(size*dpr), key = size + '|' + dpr;
@@ -1392,7 +1591,7 @@
     return M.center;
   }
   function drawMicro(time, C){
-    if (!S.micro || !S.mlayout || microEl.hidden) return;
+    if (!S.micro || !S.mlayout || !S.microOpen) return;
     const M = S.micro, Ly = S.mlayout, G = Ly.G, g = mcv.getContext('2d');
     // Analyse the window around the playhead. The first time, it unfolds from the playhead outward;
     // after a jump, the previous view stays on screen until the new window is ready, then switches at once.
@@ -1539,7 +1738,7 @@
   $('albumArtistBtn').addEventListener('click', () => { const al = S.album; backToOverview(); focusArtist(S.focus ? null : al.artist); });
   window.addEventListener('hashchange', () => { if (S.artists.length) focusArtist(artistFromHash(), true); });
   $('songBack').addEventListener('click', backToAlbum);
-  $('songHome').addEventListener('click', () => { S.micro = null; microEl.hidden = true; backToOverview(); });
+  $('songHome').addEventListener('click', () => { resetMicro(); backToOverview(); });
   $('closeMicro').addEventListener('click', closeMicro);
   const refs = $('refs');
   document.querySelectorAll('.refs-open').forEach(b => b.addEventListener('click', () => refs.showModal()));
@@ -1579,7 +1778,7 @@
     const inControl = e.target.closest && e.target.closest('input, button, textarea, select');
     if (refs.open) return;   // the references box handles its own keys
     if (e.key === 'Escape'){
-      if (S.view === 'song'){ e.preventDefault(); if (!microEl.hidden) closeMicro(); else backToAlbum(); return; }
+      if (S.view === 'song'){ e.preventDefault(); if (S.microOpen) closeMicro(); else backToAlbum(); return; }
       if (S.view === 'album'){ e.preventDefault(); backToOverview(); return; }
       if (S.view === 'overview' && S.focus){ e.preventDefault(); focusArtist(null); return; }
     }
