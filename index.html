@@ -355,8 +355,8 @@
   <p class="howto-p">Each circle is one album with its songs placed end to end, running clockwise from the mark at 12 o’clock. Every album fills its whole circle, so the circles compare the shape of each album rather than its length (lengths are listed beside each one).</p>
   <h3>The ring</h3>
   <p class="howto-p">Low frequencies sit on the inner edge of the ring and high frequencies on the outer edge. Every album shares one loudness scale: lighter color means louder sound. Each album takes its hues from its own cover.</p>
-  <h3>The oscillogram inside</h3>
-  <p class="howto-p">The green screen in the middle is an oscillogram: loudness over time, running left to right across the same stretch the ring goes round. The darker green shows the peaks and the pale core the average level. In the 20-second close-up it shows the waveform itself.</p>
+  <h3>The oscilloscope inside</h3>
+  <p class="howto-p">The green screen in the middle works like an oscilloscope. While a song plays, its screen shows the live waveform: just the last 30 milliseconds of sound, redrawn continuously and held when paused. Like the ring, each album's screen takes its colours from its cover. Circles that are not playing show loudness over their whole length instead, left to right, with the peaks in darker green and the average level as a pale core.</p>
   <h3>Using it</h3>
   <p class="howto-p">Albums load when you ask for them. Click a circle to play from that spot; double-click it or click the album’s name to open it. Click an artist’s name (or press <kbd>1</kbd>–<kbd>5</kbd>) to see just their albums, larger; <kbd>0</kbd> or <kbd>Esc</kbd> shows everyone again.</p>
 </dialog>
@@ -951,16 +951,26 @@
   // The centre of every irisgram is a small oscilloscope screen: loudness over time, left to right,
   // in phosphor green on black. The pale core is the average (RMS) level, the darker green the peaks.
   const SCOPE_BG = '#06100a', SCOPE_GRID = 'rgba(80,230,130,.12)', SCOPE_TRACE = '#36e07a', SCOPE_CORE = '#c4ffd8';
+  // Each album's scope takes its colours from the cover, like its ring: the darkest tone for the
+  // screen, a bright tone for the trace and the lightest for its core
+  function scopeColors(al){
+    if (al && al.sc && al.scStops === al.stops) return al.sc;
+    const st = al ? al.stops : DEFAULT_STOPS, rgb = c => c.map(Math.round);
+    const bg = rgb(cmapWith(st, 0.02)).map(v => Math.round(v*0.55)), tr = rgb(cmapWith(st, 0.78)), core = rgb(cmapWith(st, 1));
+    const sc = { bg: 'rgb(' + bg + ')', trace: 'rgb(' + tr + ')', core: 'rgb(' + core + ')', grid: 'rgba(' + tr + ',.14)', label: 'rgba(' + tr + ',.7)' };
+    if (al){ al.sc = sc; al.scStops = al.stops; }
+    return sc;
+  }
   function scopeG(G){
     const rs = Math.max(4, G.R0 - Math.max(2, G.R0*0.05)), w = rs*1.72;
     return { cx: G.cx, cy: G.cy, rs, w, h: rs*1.0, x0: G.cx - w/2, x1: G.cx + w/2 };
   }
   // get(i0, i1, out) fills out with [low, high, coreLow, coreHigh], each in -1…1, for source columns i0…i1
-  function drawScope(g, G, n, get, isPlayed){
-    const Sg = scopeG(G), hh = Sg.h/2;
+  function drawScope(g, G, n, get, isPlayed, P){
+    const Sg = scopeG(G), hh = Sg.h/2; P = P || scopeColors(null);
     g.save(); g.beginPath(); g.arc(Sg.cx, Sg.cy, Sg.rs, 0, TAU); g.clip();
-    g.fillStyle = SCOPE_BG; g.fillRect(Sg.cx - Sg.rs, Sg.cy - Sg.rs, 2*Sg.rs, 2*Sg.rs);
-    g.strokeStyle = SCOPE_GRID; g.lineWidth = 1; g.beginPath();
+    g.fillStyle = P.bg; g.fillRect(Sg.cx - Sg.rs, Sg.cy - Sg.rs, 2*Sg.rs, 2*Sg.rs);
+    g.strokeStyle = P.grid; g.lineWidth = 1; g.beginPath();
     for (let k = 1; k < 10; k++){ const x = Sg.x0 + k*Sg.w/10; g.moveTo(x, Sg.cy - Sg.rs); g.lineTo(x, Sg.cy + Sg.rs); }
     for (let k = -2; k <= 2; k++){ const y = Sg.cy + k*Sg.h/4; g.moveTo(Sg.cx - Sg.rs, y); g.lineTo(Sg.cx + Sg.rs, y); }
     g.stroke();
@@ -974,9 +984,38 @@
       if (out[3] > out[2]){ K[on].moveTo(x, Sg.cy - out[3]*hh); K[on].lineTo(x, Sg.cy - out[2]*hh); }
     }
     g.lineWidth = Math.max(0.6, Sg.w/N*1.05);
-    g.strokeStyle = SCOPE_TRACE; g.globalAlpha = 0.75; g.stroke(E[0]); g.globalAlpha = 0.3; g.stroke(E[1]);
-    g.strokeStyle = SCOPE_CORE; g.globalAlpha = 0.85; g.stroke(K[0]); g.globalAlpha = 0.3; g.stroke(K[1]);
+    g.strokeStyle = P.trace; g.globalAlpha = 0.75; g.stroke(E[0]); g.globalAlpha = 0.3; g.stroke(E[1]);
+    g.strokeStyle = P.core; g.globalAlpha = 0.85; g.stroke(K[0]); g.globalAlpha = 0.3; g.stroke(K[1]);
     g.globalAlpha = 1; g.restore();
+  }
+  // The live trace: the actual waveform of the last few milliseconds, as a glowing line
+  let liveCircle = false;   // true while drawing the lines of a circle whose scope is live
+  const isLive = t => !!(t && S.live && S.play === t && S.live.t === t);
+  function drawLiveScope(g, G, P){
+    const Sg = scopeG(G), hh = Sg.h/2, L = S.live, b = L.buf, n = b.length; P = P || scopeColors(L.t.album);
+    g.save(); g.beginPath(); g.arc(Sg.cx, Sg.cy, Sg.rs, 0, TAU); g.clip();
+    g.fillStyle = P.bg; g.fillRect(Sg.cx - Sg.rs, Sg.cy - Sg.rs, 2*Sg.rs, 2*Sg.rs);
+    g.strokeStyle = P.grid; g.lineWidth = 1; g.beginPath();
+    for (let k = 1; k < 10; k++){ const x = Sg.x0 + k*Sg.w/10; g.moveTo(x, Sg.cy - Sg.rs); g.lineTo(x, Sg.cy + Sg.rs); }
+    for (let k = -2; k <= 2; k++){ const y = Sg.cy + k*Sg.h/4; g.moveTo(Sg.cx - Sg.rs, y); g.lineTo(Sg.cx + Sg.rs, y); }
+    g.stroke();
+    const N = Math.max(40, Math.min(n, Math.round(Sg.w*2))), path = new Path2D();
+    for (let i = 0; i <= N; i++){
+      const v = b[Math.min(n - 1, Math.round(i/N*(n - 1)))], x = Sg.x0 + i/N*Sg.w, y = Sg.cy - Math.max(-1, Math.min(1, v))*hh;
+      if (i) path.lineTo(x, y); else path.moveTo(x, y);
+    }
+    const lw = Math.max(1, Sg.rs/60);
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    g.strokeStyle = P.trace; g.globalAlpha = 0.25; g.lineWidth = lw*4; g.stroke(path);   // phosphor glow
+    g.globalAlpha = 0.95; g.lineWidth = lw*1.3; g.stroke(path);
+    g.strokeStyle = P.core; g.globalAlpha = 0.9; g.lineWidth = lw*0.55; g.stroke(path);
+    g.globalAlpha = 1;
+    if (Sg.rs > 45){   // time across the screen, as on a scope's timebase
+      g.font = '500 9px ' + FONT; g.fillStyle = P.label; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(S.playing ? 'LIVE' : 'HOLD', Sg.cx, Sg.cy - Sg.h/2 - Sg.rs*0.16);
+      g.fillText(Math.round(L.ms) + ' ms across', Sg.cx, Sg.cy + Sg.h/2 + Sg.rs*0.16);
+    }
+    g.restore();
   }
   // peak and RMS envelopes (0…1) shown mirrored, as an oscillogram of a long stretch looks
   const envGet = (peak, rms) => (i0, i1, out) => {
@@ -1002,7 +1041,8 @@
   }
   // A point inside the scope, as a position along the irisgram: f (fraction of the circle, for the
   // given arc) and an r chosen so that playhead grabbing uses the scope's own pixel distance
-  function scopeHit(e, canvas, G, arc){
+  function scopeHit(e, canvas, G, arc, live){
+    if (live) return null;   // a live screen is not a timeline, so it takes no timeline clicks
     const b = canvas.getBoundingClientRect(), k = b.width / G.size || 1, Sg = scopeG(G);
     const x = (e.clientX - b.left)/k, y = (e.clientY - b.top)/k;
     if ((x - Sg.cx)**2 + (y - Sg.cy)**2 > Sg.rs*Sg.rs || x < Sg.x0 || x > Sg.x1) return null;
@@ -1012,7 +1052,7 @@
   // Playhead and hover: white across the spectrogram ring, and the same moment on the scope
   function irisLine(g, G, f, C, w, arc){
     radial(g, G, f, G.R0, G.R1, '#ffffff', w);
-    scopeLine(g, G, f/(arc || ARC), w >= 2 ? '#ffffff' : 'rgba(255,255,255,.55)', w);
+    if (!liveCircle) scopeLine(g, G, f/(arc || ARC), w >= 2 ? '#ffffff' : 'rgba(255,255,255,.55)', w);
   }
   // The playhead. When the pointer is close enough to grab it, it glows, thickens and shows a
   // small round handle at its outer end, so it is clear a click will take the playhead itself.
@@ -1021,7 +1061,7 @@
       g.save();
       g.lineCap = 'round';
       radial(g, G, f, G.R0 - 1, G.R1 + 1, 'rgba(255,255,255,.28)', w*5);   // soft halo
-      scopeLine(g, G, f/(arc || ARC), 'rgba(255,255,255,.28)', w*5);
+      if (!liveCircle) scopeLine(g, G, f/(arc || ARC), 'rgba(255,255,255,.28)', w*5);
       g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 8;
       irisLine(g, G, f, C, w*1.6, arc);
       const a = angOf(f), hr = Math.max(3.5, w*2.2), x = G.cx + Math.cos(a)*(G.R1 + hr + 2), y = G.cy + Math.sin(a)*(G.R1 + hr + 2);
@@ -1260,7 +1300,7 @@
     return al.bc;
   }
   function bandLegendHtml(al){
-    return 'Centre: <span class="sw" style="background:' + SCOPE_TRACE + '"></span>oscillogram <span class="lg-hint">(loudness over time, left to right; pale core is the average level)</span>';
+    return 'Centre: <span class="sw" style="background:' + scopeColors(al).trace + '"></span>oscilloscope <span class="lg-hint">(while playing, the live waveform: the last ' + LIVE_MS + ' ms of sound; otherwise loudness over the whole song)</span>';
     const c = bandColors(al);
     return 'Waveform rings, inside out: ' + BANDS.map((b, i) => '<span class="sw" style="background:' + c[i] + '"></span>' + b.name + ' <span class="lg-hint">(' + b.hint + ')</span>').join(' ');
   }
@@ -1488,7 +1528,7 @@
 
   function stripHit(al, e){
     if (al.status !== 'ready' || !al.bounds || !al.L) return null;
-    const G = al.L.G, arc = albumArc(al), sc = scopeHit(e, al.cv, G, arc), p = sc || polarAt(e, al.cv, G);
+    const G = al.L.G, arc = albumArc(al), sc = scopeHit(e, al.cv, G, arc, !!(S.play && S.play.album === al && isLive(S.play))), p = sc || polarAt(e, al.cv, G);
     if (!sc && (p.f > arc || p.r < G.R0 - 4 || p.r > G.R1 + 6)) return null;
     const time = p.f / arc * al.dur, b = al.bounds.find(b => time <= b.end) || al.bounds[al.bounds.length-1];
     return { t:b.t, at: time - b.start, f: p.f, r: p.r };
@@ -1514,14 +1554,16 @@
     g.drawImage(al.base, 0, 0, G.size, G.size);
     const playing = S.play && S.play.album === al ? al.bounds.find(b => b.t === S.play) : null;
     const a0 = playing ? playing.start/al.dur : 2, a1 = playing ? (playing.start + curTime())/al.dur : -1;
-    drawScope(g, G, al.oW, envGet(al.opeak, al.orms), u => u >= a0 && u <= a1);
+    liveCircle = !!(playing && isLive(S.play));
+    if (liveCircle) drawLiveScope(g, G); else drawScope(g, G, al.oW, envGet(al.opeak, al.orms), u => u >= a0 && u <= a1, scopeColors(al));
     al.bounds.slice(0, -1).forEach(b => {   // gaps between songs, on the ring and on the scope
       radial(g, G, b.end/al.dur*arc, G.R0 - 0.5, G.R1 + 1, C.bg, 1.5);
-      scopeLine(g, G, b.end/al.dur, 'rgba(255,255,255,.22)', 1);
+      if (!liveCircle) scopeLine(g, G, b.end/al.dur, 'rgba(255,255,255,.22)', 1);
     });
     if (al.phRaw){ const hot = nearPlayhead(al.phRaw.f, al.phRaw.r, phAlbum(al)); if (hot !== al.phHot){ al.phHot = hot; al.cv.style.cursor = hot ? 'pointer' : ''; if (al.hover) al.hover.f = al.phRaw.f; } }
     if (al.hover && !al.phHot) irisLine(g, G, al.hover.f, C, 1, arc);
     if (playing) playheadLine(g, G, a1*arc, C, 2, al.phHot, arc);
+    liveCircle = false;
   }
 
   // ---------- Album view ----------
@@ -1633,7 +1675,7 @@
       t.box.setAttribute('aria-label', t.no + '. ' + t.title + '. Press Enter to enlarge, Space to play.');
       const hit = e => {
         if (t.status !== 'ready' || !t.L) return null;
-        const G = t.L.G, arc = songArc(t), sc = scopeHit(e, t.cv, G, arc), p = sc || polarAt(e, t.cv, G);
+        const G = t.L.G, arc = songArc(t), sc = scopeHit(e, t.cv, G, arc, isLive(t)), p = sc || polarAt(e, t.cv, G);
         if (!sc && (p.f > arc || p.r < G.R0 - 4 || p.r > G.R1 + 6)) return null;
         return { f: p.f, at: p.f / arc * t.dur, r: p.r };
       };
@@ -1718,10 +1760,12 @@
     scaleRing(g, G, ARC, ticks, C);
     g.drawImage(t.base, 0, 0, G.size, G.size);
     const isPlay = S.play === t, pf = isPlay ? curTime()/t.dur : -1;
-    drawScope(g, G, COLS, envGet(t.peak, t.rms), u => u <= pf);
+    liveCircle = isPlay && isLive(t);
+    if (liveCircle) drawLiveScope(g, G); else drawScope(g, G, COLS, envGet(t.peak, t.rms), u => u <= pf, scopeColors(t.album));
     if (t.phRaw){ const hot = nearPlayhead(t.phRaw.f, t.phRaw.r, phTile(t)); if (hot !== t.phHot){ t.phHot = hot; t.cv.style.cursor = hot ? 'pointer' : ''; if (t.hover) t.hover.f = t.phRaw.f; } }
     if (t.hover && !t.phHot) irisLine(g, G, t.hover.f, C, 1);
     if (isPlay) playheadLine(g, G, pf*arc, C, 2, t.phHot);
+    liveCircle = false;
   }
 
   // ---------- Frequency readout ----------
@@ -1848,7 +1892,7 @@
     });
   }
   function songHit(e){
-    const G = S.layout.G, sc = scopeHit(e, cv, G, ARC), p = sc || polarAt(e, cv, G);
+    const G = S.layout.G, sc = scopeHit(e, cv, G, ARC, isLive(S.song)), p = sc || polarAt(e, cv, G);
     if (!sc && (p.f > ARC || p.r < G.R0 - 6 || p.r > G.R1 + 10)) return null;
     return { f: p.f, at: p.f / ARC * S.song.dur, r: p.r, scope: !!sc };
   }
@@ -1864,9 +1908,9 @@
     // The oscillogram never changes while the song plays, only how much has been played: two
     // finished pictures are made once, and each frame reveals the played one up to the playhead.
     const bkey = key + '|' + (t.gain || 0);
-    if (!t.sbands || t.sbands.key !== bkey){
-      const mk = played => { const c = document.createElement('canvas'); c.width = c.height = Math.round(G.size*Ly.dpr); const x = c.getContext('2d'); x.setTransform(Ly.dpr,0,0,Ly.dpr,0,0); drawScope(x, G, COLS, envGet(t.peak, t.rms), () => played); return c; };
-      t.sbands = { key: bkey, fresh: mk(false), played: mk(true) };
+    if (!t.sbands || t.sbands.key !== bkey || t.sbands.stops !== t.album.stops){
+      const mk = played => { const c = document.createElement('canvas'); c.width = c.height = Math.round(G.size*Ly.dpr); const x = c.getContext('2d'); x.setTransform(Ly.dpr,0,0,Ly.dpr,0,0); drawScope(x, G, COLS, envGet(t.peak, t.rms), () => played, scopeColors(t.album)); return c; };
+      t.sbands = { key: bkey, stops: t.album.stops, fresh: mk(false), played: mk(true) };
     }
     g.drawImage(t.sbands.fresh, 0, 0, G.size, G.size);
     if (pf > 0){
@@ -1874,6 +1918,8 @@
       g.save(); g.beginPath(); g.rect(Sg.x0 - Sg.rs, Sg.cy - Sg.rs, Sg.rs + Math.min(1, pf)*Sg.w, 2*Sg.rs); g.clip();
       g.drawImage(t.sbands.played, 0, 0, G.size, G.size); g.restore();
     }
+    liveCircle = mine && isLive(t);
+    if (liveCircle) drawLiveScope(g, G);
     const step = t.dur > 240 ? 60 : t.dur > 90 ? 30 : 10, ticks = [];
     for (let s = step; s <= t.dur; s += step) ticks.push([ARC*s/t.dur, G.size < 480 && (s/step) % 2 ? null : fmt(s)]);   // 0:00 is the gap at 12 o'clock
     irisLabels(g, G, t.fmax, ticks, C);
@@ -1887,7 +1933,7 @@
           g.closePath(); g.fill(); g.restore(); }
       }
       wedge(g, G, f0, f1, G.R0, G.R1, '#ffffff');
-      scopeSpan(g, G, (mc - WIN/2)/t.dur, (mc + WIN/2)/t.dur);   // the same 20 seconds, on the scope
+      if (!liveCircle) scopeSpan(g, G, (mc - WIN/2)/t.dur, (mc + WIN/2)/t.dur);   // the same 20 seconds, on the scope
     }
     if (S.closing && S.closing.t === t){   // the gap the returning slice will fill, closing exactly as it lands
       const Z = S.closing, al = 1 - clamp01((Z.p - MOVE_END)/0.08);
@@ -1898,6 +1944,7 @@
     if (S.songRaw){ const hot = nearPlayhead(S.songRaw.f, S.songRaw.r, phSong()); if (hot !== S.phHot){ S.phHot = hot; cv.style.cursor = hot ? 'pointer' : ''; S.hover = S.songRaw.f; } }
     if (S.hover !== null && !S.phHot){ freqGuide(g, G, S.hoverR, C); irisLine(g, G, S.hover, C, 1); }
     if (mine) playheadLine(g, G, pf*ARC, C, 2, S.phHot);
+    liveCircle = false;
     plot.setAttribute('aria-valuenow', Math.round(time));
     plot.setAttribute('aria-valuetext', fmt(time) + ' of ' + fmt(t.dur));
     drawMicro(mine ? time : -1, C);
@@ -2157,13 +2204,15 @@
     g.drawImage(Ly.off, 0, 0, G.size, G.size);
     // The oscillogram for the same 20 seconds: here the signal itself, above and below zero
     const O = M.t.osc;
-    if (O){
+    liveCircle = isLive(M.t) && pf >= 0 && pf <= 1;
+    if (liveCircle) drawLiveScope(g, G);
+    else if (O){
       const c0 = Math.floor(t0*OCPS), nW = WIN*OCPS;
       drawScope(g, G, nW, (i0, i1, out) => {
         let lo = 0, hi = 0, rs = 0;
         for (let i = c0 + i0; i < c0 + i1; i++){ if (i < 0 || i >= O.n) continue; if (O.min[i] < lo) lo = O.min[i]; if (O.max[i] > hi) hi = O.max[i]; if (O.rms[i] > rs) rs = O.rms[i]; }
         out[0] = Math.max(-1, lo); out[1] = Math.min(1, hi); rs = Math.min(1, rs); out[2] = -rs; out[3] = rs;
-      }, u => u <= pf);
+      }, u => u <= pf, scopeColors(M.t.album));
     }
     // Seconds around the outside move with the window
     const ticks = [];
@@ -2172,6 +2221,7 @@
     if (S.mhoverPt) microTip();
     freqGuide(g, G, S.mhoverR, C);
     if (pf >= 0 && pf <= 1) playheadLine(g, G, pf*ARC, C, 2, S.mphHot);
+    liveCircle = false;
   }
 
 
@@ -2194,6 +2244,31 @@
   // arrive instead of after the whole file has been downloaded and decoded. (The full decode is
   // still made, in the background, for the close-up.)
   const audio = new Audio(); audio.preload = 'auto';
+  // The live oscilloscope listens to what is actually playing
+  function scopeTap(){
+    if (S.an) return;
+    try {
+      const ctx = audioCtx();
+      const src = ctx.createMediaElementSource(audio), an = ctx.createAnalyser();
+      an.fftSize = 4096; an.smoothingTimeConstant = 0;
+      src.connect(an); an.connect(ctx.destination);
+      S.an = an; S.abuf = new Float32Array(an.fftSize);
+    } catch (e){ S.an = null; }
+  }
+  // Take the newest stretch of sound, triggered like a scope on a rising zero-crossing so the trace
+  // stands still instead of rolling. While paused the last trace is held.
+  const LIVE_MS = 30;
+  function liveFrame(){
+    if (!S.an || !S.playing || S.awaitSeek || audio.paused) return;
+    const b = S.abuf; S.an.getFloatTimeDomainData(b);
+    const sr = S.ctx.sampleRate, span = Math.min(b.length >> 1, Math.round(sr*LIVE_MS/1000));
+    let start = b.length - span, best = -1;
+    for (let i = b.length - span - 1; i > (b.length >> 2); i--){ if (b[i-1] < 0 && b[i] >= 0){ best = i; break; } }
+    if (best > 0) start = best;
+    if (!S.live || S.live.t !== S.play) S.live = { t: S.play, buf: new Float32Array(span) };
+    if (S.live.buf.length !== span) S.live.buf = new Float32Array(span);
+    S.live.buf.set(b.subarray(start, start + span)); S.live.ms = span/sr*1000;
+  }
   const urlOf = t => t.url || (t.url = srcUrl(t.src));
   function setTime(at){ S.awaitSeek = true; try { audio.currentTime = at; } catch (e){} }
   audio.addEventListener('seeked', () => { S.awaitSeek = false; });
@@ -2219,6 +2294,8 @@
     S.play = t; S.playing = true; S.offset = at;
     if (audio.readyState >= 1) setTime(at);
     else { S.awaitSeek = true; audio.addEventListener('loadedmetadata', () => { if (token === S.playToken) setTime(S.offset); }, { once:true }); }
+    scopeTap(); if (S.ctx && S.ctx.state === 'suspended') S.ctx.resume();
+    if (!S.live || S.live.t !== t) S.live = null;   // a new song starts with an empty screen
     const p = audio.play();
     if (p && p.catch) p.catch(e => { if (token === S.playToken && e.name !== 'AbortError'){ S.playing = false; refreshPlaying(); drawAll(); } });
     if (prev && prev !== t){ drawTile(prev); if (prev.album !== t.album) drawCell(prev.album); }
@@ -2271,6 +2348,7 @@
     requestAnimationFrame(tick);
   }
   function tick(){
+    liveFrame();
     if (S.view === 'overview' && S.play) drawCell(S.play.album);
     else if (S.view === 'album' && S.play) drawTile(S.play);
     else if (S.view === 'song') drawSong();
@@ -2371,7 +2449,7 @@
     if (!S.playing) drawSong();
   });
   cv.addEventListener('pointerleave', () => { S.hover = null; S.hoverR = null; S.songRaw = null; S.phHot = false; cv.style.cursor = ''; hideTip(); if (!S.playing) drawSong(); });
-  const microPolar = e => scopeHit(e, mcv, S.mlayout.G, ARC) || polarAt(e, mcv, S.mlayout.G);
+  const microPolar = e => scopeHit(e, mcv, S.mlayout.G, ARC, isLive(S.micro && S.micro.t)) || polarAt(e, mcv, S.mlayout.G);
   const microTime = e => {
     if (!S.micro || !S.mlayout) return null;
     const G = S.mlayout.G, p = microPolar(e);
