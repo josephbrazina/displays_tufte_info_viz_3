@@ -21,6 +21,7 @@
     line-height:1.5; padding-bottom:5rem; -webkit-font-smoothing:antialiased;
   }
   main{ max-width:1360px; margin:0 auto; padding:3.5rem 1.5rem 2rem; }
+  main.compact{ padding-top:1.25rem; }   /* album and song views: the circles get the height */
   [hidden]{ display:none !important; }
   h1{
     font-weight:500; font-size:clamp(1.8rem, 3.6vw, 2.6rem); line-height:1.1;
@@ -69,22 +70,28 @@
   .legend .lg-hint{ color:var(--faint); }
   #albumBands, #songBands{ margin-top:.35rem; color:var(--muted); display:block; }
   /* The key sits to the right of the title, so the circles below get the height */
-  .head-row{ align-items:flex-end; }
+  .head-row{ align-items:center; }
   .head-row h1{ margin-bottom:.2rem; }
-  .key{ flex:0 1 40rem; margin-left:auto; }
+  .key{ flex:0 1 48rem; margin-left:auto; }
+  .key .legend{ flex-wrap:wrap; row-gap:.1rem; }
+  .key .hint{ max-width:none; }
+  #vAlbum .crumbs, #vSong .crumbs{ margin-bottom:.6rem; }
   .key .legend:first-child{ margin-top:0; }
   .key .hint{ margin-top:.45rem; }
   #songBands{ margin-top:0; }
 
   .sr-only{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
-  .ov-head{ display:flex; align-items:flex-start; gap:1.5rem; flex:none; }
-  .ov-head > div{ flex:1; min-width:0; }
-  .ov-text{ margin:0; color:var(--muted); font-size:.85rem; line-height:1.45; max-width:110ch; }
-  .ov-head .hint{ margin-top:.2rem; font-size:.8rem; max-width:110ch; }
-  .ov-head .btn{ flex:none; }
+  /* Home page header: one line of explanation and the controls, so the albums get the height */
+  .ov-head{ display:flex; align-items:center; gap:.5rem 1.5rem; flex:none; flex-wrap:wrap; }
+  .ov-text{ margin:0; flex:1 1 30rem; color:var(--muted); font-size:.85rem; line-height:1.4; }
+  .ov-actions{ display:flex; align-items:center; gap:1.1rem; flex:none; font-size:.85rem; }
+  .ov-actions .btn{ padding:.3rem .85rem; font-size:.85rem; }
+  .ov-bar{ display:flex; align-items:baseline; gap:1rem; flex:none; }
+  .ov-bar .artists-nav{ flex:1; }
+  .ov-bar .linkish{ font-size:.8rem; color:var(--faint); }
 
   /* Overview: one row per artist, one column per album */
-  .matrix{ margin-top:1rem; display:flex; flex-direction:column; }
+  .matrix{ margin-top:.5rem; display:flex; flex-direction:column; }
   .artist-row{ display:grid; grid-template-columns:8.5rem repeat(3, minmax(0,1fr)); gap:.5rem 1.75rem; align-items:stretch; padding:.45rem 0; border-top:1px solid var(--line); }
   .cell{ display:flex; flex-direction:row; align-items:stretch; gap:.9rem; min-width:0; min-height:0; }
   .strip{ position:relative; flex:none; width:150px; height:150px; }
@@ -103,7 +110,7 @@
   .strip canvas, .tplot canvas, .plot canvas{ display:block; width:100%; touch-action:manipulation; }
   /* On a full-size screen the whole matrix fits without scrolling */
   @media (min-width: 900px) and (min-height: 560px){
-    main.fill{ height:100vh; height:100dvh; display:flex; flex-direction:column; padding:1rem 1.5rem .75rem; }
+    main.fill{ height:100vh; height:100dvh; display:flex; flex-direction:column; padding:.75rem 1.5rem .5rem; }
     body.has-bar main.fill{ padding-bottom:4.1rem; }
     main.fill #vOverview{ flex:1; min-height:0; display:flex; flex-direction:column; }
     main.fill .status:empty{ display:none; }
@@ -111,6 +118,8 @@
     main.fill .matrix{ flex:1; min-height:0; display:grid; grid-template-rows:repeat(var(--rows, 5), minmax(0, 1fr)); }
     main.fill .artist-row{ min-height:0; }
     main.fill .strip{ width:auto; height:100%; aspect-ratio:1 / 1; min-height:60px; max-width:58%; }
+    main.fill .matrix:not(.focus) .cell{ container-type:size; }
+    main.fill .matrix:not(.focus) .cell-head img{ width:clamp(52px, 50cqh, 120px); height:clamp(52px, 50cqh, 120px); }
     body.fill{ padding-bottom:0; overflow:hidden; }
   }
   @media (max-width: 900px){
@@ -119,7 +128,7 @@
   }
 
   /* Artist picker: All artists · each artist */
-  .artists-nav{ display:flex; flex-wrap:wrap; gap:.25rem 1.1rem; margin-top:.7rem; font-size:.85rem; flex:none; }
+  .artists-nav{ display:flex; flex-wrap:wrap; gap:.25rem 1.1rem; margin-top:.4rem; font-size:.85rem; flex:none; }
   .artists-nav button{ background:none; border:0; padding:.1rem 0; font:inherit; color:var(--muted); cursor:pointer; border-bottom:1.5px solid transparent; }
   .artists-nav button:hover{ color:var(--ink); }
   .artists-nav button[aria-pressed="true"]{ color:var(--ink); font-weight:600; border-bottom-color:var(--ink); }
@@ -151,7 +160,7 @@
   /* Album view */
   .album-cover{ width:88px; height:88px; object-fit:cover; flex:none; }
   .grid{
-    list-style:none; margin:1rem 0 0; padding:0;
+    list-style:none; margin:.75rem 0 0; padding:0;
     display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap:2.25rem 2rem;
   }
   .tile h3{ display:flex; gap:.55rem; align-items:baseline; margin:0 0 .4rem; font-size:.9rem; font-weight:500; line-height:1.25; }
@@ -177,15 +186,20 @@
   .crumbs{ display:flex; gap:1.25rem; flex-wrap:wrap; margin-bottom:1.25rem; }
   .plot{ position:relative; margin-top:1rem; }
   .plot canvas{ margin:0 auto; cursor:crosshair; }
-  #tip{ position:fixed; z-index:20; pointer-events:none; background:rgba(17,17,17,.9); color:#fff; font-size:11px; font-weight:500; padding:2px 7px; white-space:nowrap; font-variant-numeric:tabular-nums; line-height:1.45; }
+  #tip{ position:fixed; z-index:20; pointer-events:none; background:rgba(17,17,17,.9); color:#fff; font-size:10px; font-weight:500; padding:2px 6px; white-space:nowrap; font-variant-numeric:tabular-nums; line-height:1.4; }
   #tip .tip-sub{ display:block; font-weight:400; color:rgba(255,255,255,.72); }
   /* Song stage: the whole song sits centred; a close-up slides it left and takes the right-hand side */
   .stage{ position:relative; }
   #cv{ transform-origin:50% 50%; }
   .stage.anim #cv{ transition:transform .8s cubic-bezier(.65,0,.35,1); }
-  .micro{ margin-top:1.5rem; }                       /* narrow screens: close-up sits below */
+  .micro{ margin-top:1.5rem; position:relative; }   /* narrow screens: close-up sits below */
+  .micro-x{ position:absolute; top:0; right:0; width:1.5rem; height:1.5rem; display:grid; place-items:center; padding:0 0 .1rem;
+    border:1px solid var(--line); border-radius:50%; background:var(--bg); color:var(--muted); font:inherit; font-size:1rem; line-height:1; cursor:pointer; }
+  .micro-x:hover{ color:var(--ink); border-color:var(--ink); }
+  .micro-x:focus-visible{ outline:2px solid var(--ink); outline-offset:2px; }
   .stage.split .micro{ position:absolute; margin:0; }
   #microPlot{ margin:0; }
+  #vSong > .hint{ max-width:120ch; }
   .micro-head{ display:flex; align-items:baseline; gap:1.25rem; flex-wrap:wrap; margin-top:.4rem; }
   .micro-head h2{ font-size:1rem; font-weight:500; margin:0; font-variant-numeric:tabular-nums; }
   #fly{ position:fixed; left:0; top:0; width:100vw; height:100vh; pointer-events:none; z-index:4; }
@@ -201,6 +215,7 @@
   .refs ul{ list-style:none; margin:0; padding:0; font-size:.85rem; line-height:1.4; }
   .refs li{ padding-left:1.5em; text-indent:-1.5em; margin:.3rem 0; overflow-wrap:anywhere; }
   .refs a{ color:var(--muted); }
+  .howto-p{ margin:0; font-size:.9rem; line-height:1.5; color:var(--ink); max-width:62ch; }
   footer{ max-width:1360px; margin:0 auto; padding:2rem 1.5rem; color:var(--faint); font-size:.8rem; border-top:1px solid var(--line); }
   footer .linkish{ color:var(--faint); }
 
@@ -243,13 +258,17 @@
   <section id="vOverview" hidden>
     <h1 id="ovTitle" class="sr-only">Albums as sound</h1>
     <div class="ov-head">
-      <div>
-        <p class="ov-text">Each circle is one album with its songs placed end to end, running clockwise from 12 o’clock. Low frequencies sit on the inner edge of the ring and high frequencies on the outer edge. Inside, the waveform is split into three rings in the album’s own colors: lows such as kicks and bass innermost, then mids such as vocals and instruments, then highs such as hi-hats and cymbals. Each album fills its whole circle, starting at the mark at 12 o’clock, so the circles compare the shape of each album rather than its length (lengths are listed beside each one). Every album shares one loudness scale: lighter color means louder sound. Each album takes its hues from its own cover.</p>
-        <p class="hint">Albums load when you ask for them. Click a circle to play from that spot, double-click it or click the album’s name to open it. Click an artist’s name (or press <kbd>1</kbd>–<kbd>5</kbd>) to see just their three albums, larger; <kbd>0</kbd> or <kbd>Esc</kbd> shows everyone again. <button class="linkish" id="forgetOv">Forget saved analysis</button> · <button class="linkish refs-open">References</button></p>
+      <p class="ov-text">Each circle is one album, its songs end to end clockwise from 12 o’clock: low frequencies inside, high outside, lighter means louder.</p>
+      <div class="ov-actions">
+        <button class="linkish" id="howtoOpen">How to read this</button>
+        <button class="linkish refs-open">References</button>
+        <button class="btn primary" id="loadAll">Load every album</button>
       </div>
-      <button class="btn primary" id="loadAll">Load every album</button>
     </div>
-    <nav class="artists-nav" id="artistsNav" aria-label="Show one artist"></nav>
+    <div class="ov-bar">
+      <nav class="artists-nav" id="artistsNav" aria-label="Show one artist"></nav>
+      <button class="linkish" id="forgetOv">Forget saved analysis</button>
+    </div>
     <div class="status" id="ovStatus" role="status" aria-live="polite"></div>
     <div class="matrix" id="matrix"></div>
   </section>
@@ -267,7 +286,7 @@
       <div class="key">
         <div class="legend"><span>Ring:</span><span>Quiet</span><span class="ramp" id="albumRamp"></span><span>Loud</span></div>
         <div class="legend" id="albumBands"></div>
-        <p class="hint">Each song fills its whole circle, running clockwise from 12 o’clock; ticks mark each minute. Click a song to play from that spot; double-click it to enlarge it.</p>
+        <p class="hint">Each song runs clockwise from 12 o’clock; ticks mark minutes. Click to play from a spot, double-click to enlarge.</p>
       </div>
     </div>
     <div class="status" id="albumStatus" role="status" aria-live="polite"></div>
@@ -293,6 +312,7 @@
       </div>
       <section class="micro" id="micro" hidden aria-labelledby="microTitle">
         <div class="plot" id="microPlot"><canvas id="mcv"></canvas></div>
+        <button class="micro-x" id="microX" aria-label="Close the close-up" title="Close (Esc)">×</button>
       </section>
     </div>
     <div class="micro-head" id="microHead" hidden><h2 id="microTitle"></h2><button class="ghost" id="closeMicro">Hide close-up</button></div>
@@ -306,6 +326,17 @@
   <button class="linkish" id="forget">Forget saved analysis</button> · <button class="linkish refs-open">References</button>
 </footer>
 
+<dialog class="refs" id="howto" aria-labelledby="howtoTitle">
+  <div class="refs-head"><h2 id="howtoTitle">How to read this</h2><button class="ghost" id="howtoClose" aria-label="Close">Close</button></div>
+  <h3>Each circle</h3>
+  <p class="howto-p">Each circle is one album with its songs placed end to end, running clockwise from the mark at 12 o’clock. Every album fills its whole circle, so the circles compare the shape of each album rather than its length (lengths are listed beside each one).</p>
+  <h3>The ring</h3>
+  <p class="howto-p">Low frequencies sit on the inner edge of the ring and high frequencies on the outer edge. Every album shares one loudness scale: lighter color means louder sound. Each album takes its hues from its own cover.</p>
+  <h3>The waveform inside</h3>
+  <p class="howto-p">The waveform is split into three rings: lows such as kicks and bass innermost, then mids such as vocals and instruments, then highs such as hi-hats and cymbals.</p>
+  <h3>Using it</h3>
+  <p class="howto-p">Albums load when you ask for them. Click a circle to play from that spot; double-click it or click the album’s name to open it. Click an artist’s name (or press <kbd>1</kbd>–<kbd>5</kbd>) to see just their albums, larger; <kbd>0</kbd> or <kbd>Esc</kbd> shows everyone again.</p>
+</dialog>
 <dialog class="refs" id="refs" aria-labelledby="refsTitle">
   <div class="refs-head"><h2 id="refsTitle">References</h2><button class="ghost" id="refsClose" aria-label="Close references">Close</button></div>
   <h3>Method</h3>
@@ -1180,6 +1211,7 @@
     $('vLoading').hidden = v !== 'loading'; $('vPick').hidden = v !== 'pick';
     $('vOverview').hidden = v !== 'overview'; $('vAlbum').hidden = v !== 'album'; $('vSong').hidden = v !== 'song';
     document.querySelector('main').classList.toggle('fill', v === 'overview');
+    document.querySelector('main').classList.toggle('compact', v === 'album' || v === 'song');
     document.body.classList.toggle('fill', v === 'overview');
     $('footer').hidden = v === 'overview' || v === 'loading' || v === 'pick';
     updateBar();
@@ -1546,26 +1578,28 @@
   // spectrum it falls in; on the waveform rings, which band that ring shows. The ranges are the
   // conventional ones audio engineers use; what sounds there is what usually does, not a detection.
   const SPECTRUM = [
-    [60,    'Sub-bass',        'usually the deepest bass and kick-drum body'],
-    [250,   'Bass',            'usually bass lines and the kick drum'],
-    [500,   'Low mids',        'usually the body of guitars, piano and lower voices'],
-    [2000,  'Mids',            'usually the core of vocals and most instruments'],
-    [4000,  'Upper mids',      'usually vocal clarity and the attack of notes'],
-    [6000,  'Presence',        'usually consonants and the snap of snares'],
-    [Infinity, 'Brilliance',   'usually hi-hats, cymbals and air']
+    [60,    'Sub-bass',   'deep bass, kick body'],
+    [250,   'Bass',       'bass line, kick'],
+    [500,   'Low mids',   'guitar, piano body'],
+    [2000,  'Mids',       'vocals, most instruments'],
+    [4000,  'Upper mids', 'vocal clarity, attack'],
+    [6000,  'Presence',   'consonants, snare'],
+    [Infinity, 'Brilliance', 'hi-hats, cymbals']
   ];
   const fmtHz = f => f < 1000 ? Math.round(f/ (f < 100 ? 1 : 5)) * (f < 100 ? 1 : 5) + ' Hz' : (f/1000).toFixed(f < 10000 ? 1 : 0).replace(/\.0$/, '') + ' kHz';
+  // "250–500 Hz", "2–4 kHz", "500 Hz–2 kHz"
+  const fmtRange = (a, b) => (a < 1000) === (b < 1000) ? fmtHz(a).replace(/ k?Hz$/, '') + '–' + fmtHz(b) : fmtHz(a) + '–' + fmtHz(b);
   const freqAt = (G, r, fmax) => FMIN * Math.pow(fmax/FMIN, Math.max(0, Math.min(1, (r - G.R0)/(G.R1 - G.R0))));
   function readout(G, r, fmax){
     if (r >= G.R0 - 1 && r <= G.R1 + 1){
       const f = freqAt(G, r, fmax), band = SPECTRUM.find(b => f < b[0]);
       const lo = SPECTRUM[SPECTRUM.indexOf(band) - 1], from = lo ? lo[0] : FMIN, to = band[0] === Infinity ? fmax : band[0];
-      return { r, text: fmtHz(f), sub: band[1] + ' (' + fmtHz(from) + '–' + fmtHz(to) + '): ' + band[2] };
+      return { r, text: fmtHz(f), sub: band[1] + ', ' + fmtRange(from, to) + ' · often ' + band[2] };
     }
     const inner = G.rb - G.A, lane = 2*G.A/3;
     if (r >= inner && r <= G.rb + G.A){
       const b = BANDS[Math.min(2, Math.floor((r - inner)/lane))];
-      return { r: null, text: b.name + ' band waveform', sub: fmtHz(b.f0) + '–' + fmtHz(Math.min(b.f1, fmax)) + ': ' + b.hint };
+      return { r: null, text: b.name + ' band', sub: fmtRange(b.f0, Math.min(b.f1, fmax)) + ' · ' + b.hint };
     }
     return null;
   }
@@ -1604,7 +1638,8 @@
     if (S.view !== 'song') return;
     const w = plot.clientWidth;
     const top = plot.getBoundingClientRect().top + window.scrollY;
-    const reserve = 104 + (document.body.classList.contains('has-bar') ? 64 : 0);   // hint text and player bar
+    const below = [...$('vSong').querySelectorAll(':scope > .hint:not(#microHint)')].reduce((h, el) => h + el.offsetHeight + 10, 0);
+    const reserve = below + 24 + (document.body.classList.contains('has-bar') ? 64 : 0);   // hint text and player bar
     const size = Math.round(Math.max(340, Math.min(w, window.innerHeight - top - reserve)));
     const dpr = window.devicePixelRatio || 1;
     cv.width = cv.height = Math.round(size*dpr); cv.style.width = cv.style.height = size + 'px';
@@ -1635,7 +1670,7 @@
   function stageAnim(){ stage.classList.add('anim'); clearTimeout(animT); animT = setTimeout(() => stage.classList.remove('anim'), 850); }
   // Close the close-up at once, with no animation (leaving the song view)
   function resetMicro(){
-    S.micro = null; S.microOpen = false; S.fly = null; S.openingMicro = false;
+    S.micro = null; S.microOpen = false; S.fly = null; S.openingMicro = false; S.closing = null; S.mhoverPt = null; S.mhoverR = null;
     microEl.hidden = true; microHead.hidden = true; microHint.hidden = true; mcv.style.opacity = '';
     clearTimeout(animT); stage.classList.remove('anim', 'split'); cv.style.transform = '';
     microEl.style.left = microEl.style.top = microEl.style.width = ''; microHead.style.paddingLeft = '';
@@ -1686,6 +1721,12 @@
       wedge(g, G, f0, f1, G.R0, G.R1, '#ffffff');
       wedge(g, G, f0, f1, G.rb - G.A - 2, G.rb + G.A + 2, C.ink);
     }
+    if (S.closing && S.closing.t === t){   // the gap the returning slice will fill, closing exactly as it lands
+      const Z = S.closing, al = 1 - clamp01((Z.p - MOVE_END)/0.08);
+      if (al > 0.01){ g.save(); g.globalAlpha = al; g.fillStyle = C.bg; g.beginPath();
+        g.arc(G.cx, G.cy, G.R1 + 0.5, angOf(Z.f0), angOf(Z.f1)); g.arc(G.cx, G.cy, G.rb - G.A - 2, angOf(Z.f1), angOf(Z.f0), true);
+        g.closePath(); g.fill(); g.restore(); }
+    }
     if (S.hover !== null){ freqGuide(g, G, S.hoverR, C); irisLine(g, G, S.hover, C, 1); }
     if (mine) irisLine(g, G, pf*ARC, C, 2);
     plot.setAttribute('aria-valuenow', Math.round(time));
@@ -1698,6 +1739,7 @@
   // so each frame only computes the few new columns that have scrolled into view.
   async function openMicro(e){
     const t = S.song, h = songHit(e); if (!h) return;
+    if (S.closing) cancelFly();
     if (!S.microOpen){ $('microTitle').textContent = 'Loading close-up…'; microHead.hidden = false; }
     let cur;
     try { cur = await ensureDecoded(t); } catch (err){ $('microTitle').textContent = 'This song couldn’t be decoded for a close-up.'; microHead.hidden = false; return; }
@@ -1739,7 +1781,7 @@
     S.microOpen = true; microEl.hidden = false; microHead.hidden = false; microHint.hidden = false;
     $('microTitle').textContent = 'Close-up: the 20 seconds around the playhead';
     stageAnim(); applyStage(); sizeMicro();
-    mcv.style.opacity = 0;   // hidden until the pulled-out slice has opened over it
+    mcv.style.opacity = $('microX').style.opacity = 0;   // hidden until the pulled-out slice has opened over it
     drawSong();
     pullOutMicro(snap);
   }
@@ -1768,7 +1810,7 @@
       const x = lerp(a.x, b.x, e), y = lerp(a.y, b.y, e), R = lerp(a.R, b.R, e);
       const c0 = lerp(fs0, 0, e), c1 = lerp(fs1, ARC, e);
       const [under, over] = handoff(p);
-      mcv.style.opacity = under;
+      mcv.style.opacity = $('microX').style.opacity = under;
       // The close-up's own pixels open out; for the first moments the song's own pixels lie over
       // them, so the slice leaves the song looking exactly as it did there
       const songA = 1 - clamp01((p - 0.04)/0.3);
@@ -1776,7 +1818,7 @@
         drawFan(lg, mcv, Gm, x, y, R, 0, ARC, c0, c1, 90, 1);
         drawFan(lg, snap.img, snap.G, x, y, R, fs0, fs1, c0, c1, 90, songA);
       }, 0);
-    }, () => { M.frozen = false; if (S.fly === F){ S.fly = null; mcv.style.opacity = ''; drawSong(); } });
+    }, () => { M.frozen = false; if (S.fly === F){ S.fly = null; mcv.style.opacity = $('microX').style.opacity = ''; drawSong(); } });
   }
   // One set of buffers, grown when a longer song needs it, so switching songs allocates nothing new
   let POOL = null;
@@ -1808,11 +1850,44 @@
     M.done[c] = 1;
   }
   // Hiding the close-up slides the whole song back to the centre
+  // Hiding the close-up: the 20 seconds fold back up and fly home into their place in the whole
+  // song, which slides back to the centre to meet them (the pull-out in reverse)
   function closeMicro(){
     cancelFly();
-    S.micro = null; S.microOpen = false; S.fly = null;
+    const M = S.micro, t = S.song;
+    const canFly = M && t && M.t === t && S.mlayout && S.layout && !reducedMotion() && !microEl.hidden;
+    const from = canFly ? { rect: mcv.getBoundingClientRect(), G: S.mlayout.G } : null;   // the close-up keeps its pixels
+    const c = M ? (M.shown !== undefined ? M.shown : M.center) : 0;
+    S.microOpen = false; S.fly = null; S.mhoverPt = null; S.mhoverR = null; hideTip();
+    if (canFly){
+      // the whole song exactly as it will look with the slice back in place, to land on
+      drawSong(); var home = { img: copyCanvas(cv), G: S.layout.G };
+    }
     microEl.hidden = true; microHead.hidden = true; microHint.hidden = true;
     stageAnim(); applyStage(); drawSong();
+    if (!canFly){ S.micro = null; return; }
+    const fs0 = ARC*(c - WIN/2)/t.dur, fs1 = ARC*(c + WIN/2)/t.dur;
+    const Z = S.closing = { t, p:0, f0:fs0, f1:fs1 };
+    animate(MICRO_FLY, (g, p) => {
+      if (S.closing !== Z || S.view !== 'song') return;
+      Z.p = p;
+      drawSong();
+      const e = move(p), a = ringOf(from.rect, from.G), b = ringOf(cv.getBoundingClientRect(), S.layout.G);
+      const x = lerp(a.x, b.x, e), y = lerp(a.y, b.y, e), R = lerp(a.R, b.R, e);
+      const c0 = lerp(0, fs0, e), c1 = lerp(ARC, fs1, e);
+      const [, over] = handoff(p);
+      // the song's own pixels for this stretch underneath; the close-up's pixels on top give way to
+      // them as the slice settles, so it lands looking exactly like the part of the song it came from
+      const closeA = 1 - clamp01((p - 0.45)/0.3);
+      layerBox(g, over, x, y, R, lg => {
+        drawFan(lg, home.img, home.G, x, y, R, fs0, fs1, c0, c1, 90, 1);
+        drawFan(lg, mcv, from.G, x, y, R, 0, ARC, c0, c1, 90, closeA);
+      }, 0);
+    }, () => {
+      if (S.closing === Z) S.closing = null;
+      if (S.micro === M && !S.microOpen) S.micro = null;
+      drawSong();
+    });
   }
   // Precompute, for every pixel of the ring, where it falls in the window (0–1) and which frequency row it shows
   function sizeMicro(){
@@ -1891,6 +1966,7 @@
     const ticks = [];
     for (let s = Math.max(0, Math.ceil(t0)); s <= Math.min(M.t.dur, t0 + WIN); s++) ticks.push([ARC*(s - t0)/WIN, fmt(s)]);
     irisLabels(g, G, M.fmax, ticks, C);
+    if (S.mhoverPt) microTip();
     freqGuide(g, G, S.mhoverR, C);
     if (pf >= 0 && pf <= 1) irisLine(g, G, pf*ARC, C, 2);
   }
@@ -1999,8 +2075,13 @@
   $('songBack').addEventListener('click', backToAlbum);
   $('songHome').addEventListener('click', () => { resetMicro(); backToOverview(); });
   $('closeMicro').addEventListener('click', closeMicro);
+  $('microX').addEventListener('click', closeMicro);
   const refs = $('refs');
   document.querySelectorAll('.refs-open').forEach(b => b.addEventListener('click', () => refs.showModal()));
+  const howto = $('howto');
+  $('howtoOpen').addEventListener('click', () => howto.showModal());
+  $('howtoClose').addEventListener('click', () => howto.close());
+  howto.addEventListener('click', e => { if (e.target === howto) howto.close(); });
   $('refsClose').addEventListener('click', () => refs.close());
   refs.addEventListener('click', e => { if (e.target === refs) refs.close(); });   // click outside the box closes it
   $('play').addEventListener('click', toggle);
@@ -2028,20 +2109,29 @@
     return tt >= 0 && tt <= S.micro.t.dur ? tt : null;
   };
   mcv.addEventListener('pointerdown', e => { const tt = microTime(e); if (tt !== null) playTrack(S.micro.t, tt); });
+  // The close-up keeps moving under a still pointer while the song plays, so its readout is
+  // worked out again on every frame from the last pointer position, not only when the mouse moves
+  function microTip(){
+    const pt = S.mhoverPt;
+    if (!pt || !S.micro || !S.mlayout || !S.microOpen){ return; }
+    const tt = microTime(pt);
+    const ro = tt !== null && readout(S.mlayout.G, polarAt(pt, mcv, S.mlayout.G).r, S.micro.fmax);
+    S.mhoverR = ro ? ro.r : null;
+    const at = tt !== null ? fmt(tt) + '.' + (Math.floor(tt*10) % 10) : '';
+    if (tt !== null) ro ? showTip(pt, at + '  ·  ' + ro.text, ro.sub) : showTip(pt, at); else hideTip();
+  }
   mcv.addEventListener('pointermove', e => {
     if (e.pointerType === 'touch') return;
-    const tt = microTime(e);
-    const ro = tt !== null && readout(S.mlayout.G, polarAt(e, mcv, S.mlayout.G).r, S.micro.fmax);
-    S.mhoverR = ro ? ro.r : null;
-    if (tt !== null) ro ? showTip(e, fmt(tt) + '.' + (Math.floor(tt*10) % 10) + '  ·  ' + ro.text, ro.sub) : showTip(e, fmt(tt) + '.' + (Math.floor(tt*10) % 10)); else hideTip();
+    S.mhoverPt = { clientX: e.clientX, clientY: e.clientY };
+    microTip();
     if (!S.playing) drawSong();
   });
-  mcv.addEventListener('pointerleave', () => { S.mhoverR = null; hideTip(); if (!S.playing) drawSong(); });
+  mcv.addEventListener('pointerleave', () => { S.mhoverPt = null; S.mhoverR = null; hideTip(); if (!S.playing) drawSong(); });
   plot.addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); toggle(); } });
 
   document.addEventListener('keydown', e => {
     const inControl = e.target.closest && e.target.closest('input, button, textarea, select');
-    if (refs.open) return;   // the references box handles its own keys
+    if (refs.open || howto.open) return;   // the references box handles its own keys
     if (e.key === 'Escape'){
       if (S.view === 'song'){ e.preventDefault(); if (S.microOpen) closeMicro(); else backToAlbum(); return; }
       if (S.view === 'album'){ e.preventDefault(); backToOverview(); return; }
