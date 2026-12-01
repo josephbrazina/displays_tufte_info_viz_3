@@ -230,6 +230,21 @@
   .zoomable:focus-visible{ outline:2px solid var(--ink); outline-offset:2px; }
   .lightbox{ border:0; padding:0; margin:auto; background:transparent; max-width:none; max-height:none; overflow:visible; cursor:zoom-out; }
   .lightbox:focus, .lightbox:focus-visible{ outline:none; }
+  /* Enlarged oscilloscope */
+  .scopebox{ border:0; padding:0; margin:auto; background:transparent; max-width:none; max-height:none; overflow:visible; }
+  .scopebox:focus, .scopebox:focus-visible{ outline:none; }
+  .scopebox::backdrop{ background:rgba(24,22,18,.6); animation:lbFade .2s ease both; }
+  .sb-disc{ border-radius:50%; box-shadow:0 18px 60px rgba(0,0,0,.4); transform-origin:0 0; will-change:transform; }
+  #sbcv{ display:block; border-radius:50%; }
+  .sb-cap{ margin:.8rem auto 0; display:flex; flex-direction:column; align-items:center; gap:.4rem; color:#f1efe9; font-size:.8rem; }
+  .sb-cap #sbTitle{ font-weight:600; font-size:.9rem; }
+  .sb-ctrl{ display:flex; align-items:center; gap:.35rem; flex-wrap:wrap; justify-content:center; }
+  .sb-lab{ color:rgba(241,239,233,.6); margin:0 .15rem 0 .7rem; }
+  .sb-ctrl button{ background:transparent; border:1px solid rgba(241,239,233,.35); color:#f1efe9; border-radius:2px; padding:.1rem .5rem; font:inherit; font-size:.78rem; cursor:pointer; font-variant-numeric:tabular-nums; }
+  .sb-ctrl button:hover{ border-color:#f1efe9; }
+  .sb-ctrl button[aria-pressed="true"]{ background:#f1efe9; color:#111; border-color:#f1efe9; }
+  .sb-hint{ color:rgba(241,239,233,.65); }
+  .sb-hint kbd{ color:#f1efe9; border-color:rgba(241,239,233,.4); }
   .lightbox::backdrop{ background:rgba(24,22,18,.55); animation:lbFade .2s ease both; }
   /* Always a square, centred crop (some cover files are not quite square); moved only with
      transform, never repainted, so it stays smooth however large the file is */
@@ -356,7 +371,7 @@
   <h3>The ring</h3>
   <p class="howto-p">Low frequencies sit on the inner edge of the ring and high frequencies on the outer edge. Every album shares one loudness scale: lighter color means louder sound. Each album takes its hues from its own cover.</p>
   <h3>The oscilloscope inside</h3>
-  <p class="howto-p">The green screen in the middle works like an oscilloscope. While a song plays, its screen shows the live waveform: just the last 30 milliseconds of sound, redrawn continuously and held when paused. Like the ring, each album's screen takes its colours from its cover. Circles that are not playing show loudness over their whole length instead, left to right, with the peaks in darker green and the average level as a pale core.</p>
+  <p class="howto-p">The green screen in the middle works like an oscilloscope. While a song plays, its screen shows the live waveform: just the last 30 milliseconds of sound, redrawn continuously and held when paused. Like the ring, each album's screen takes its colours from its cover. Click a live screen to open it large, where you can change how much time it spans and how far it is amplified. Circles that are not playing show loudness over their whole length instead, left to right, with the peaks in darker green and the average level as a pale core.</p>
   <h3>Using it</h3>
   <p class="howto-p">Albums load when you ask for them. Click a circle to play from that spot; double-click it or click the album’s name to open it. Click an artist’s name (or press <kbd>1</kbd>–<kbd>5</kbd>) to see just their albums, larger; <kbd>0</kbd> or <kbd>Esc</kbd> shows everyone again.</p>
 </dialog>
@@ -388,6 +403,14 @@
   </ul>
 </dialog>
 <dialog class="lightbox" id="lightbox" aria-label="Album cover"><img id="lightImg" alt=""></dialog>
+<dialog class="scopebox" id="scopeBox" aria-labelledby="sbTitle">
+  <div class="sb-disc" id="sbDisc"><canvas id="sbcv"></canvas></div>
+  <div class="sb-cap" id="sbCap">
+    <span id="sbTitle"></span>
+    <span class="sb-ctrl"><span class="sb-lab">Time across</span><span id="sbTime"></span><span class="sb-lab">Amplitude</span><span id="sbGain"></span></span>
+    <span class="sb-hint"><kbd>Space</kbd> plays or pauses · <kbd>Esc</kbd> or a click outside closes</span>
+  </div>
+</dialog>
 <div id="tip" hidden></div>
 <canvas id="fly" hidden aria-hidden="true"></canvas>
 <div class="bar" id="bar" hidden>
@@ -966,7 +989,7 @@
     return { cx: G.cx, cy: G.cy, rs, w, h: rs*1.0, x0: G.cx - w/2, x1: G.cx + w/2 };
   }
   // get(i0, i1, out) fills out with [low, high, coreLow, coreHigh], each in -1…1, for source columns i0…i1
-  function drawScope(g, G, n, get, isPlayed, P){
+  function drawScope(g, G, n, get, isPlayed, P, range){
     const Sg = scopeG(G), hh = Sg.h/2; P = P || scopeColors(null);
     g.save(); g.beginPath(); g.arc(Sg.cx, Sg.cy, Sg.rs, 0, TAU); g.clip();
     g.fillStyle = P.bg; g.fillRect(Sg.cx - Sg.rs, Sg.cy - Sg.rs, 2*Sg.rs, 2*Sg.rs);
@@ -986,37 +1009,172 @@
     g.lineWidth = Math.max(0.6, Sg.w/N*1.05);
     g.strokeStyle = P.trace; g.globalAlpha = 0.75; g.stroke(E[0]); g.globalAlpha = 0.3; g.stroke(E[1]);
     g.strokeStyle = P.core; g.globalAlpha = 0.85; g.stroke(K[0]); g.globalAlpha = 0.3; g.stroke(K[1]);
-    g.globalAlpha = 1; g.restore();
+    g.globalAlpha = 1;
+    if (range){ const fine = range[1] < 60; scopeScale(g, Sg, P, [0.2, 0.5, 0.8].map(u => fmtT(range[0] + u*range[1], fine))); }
+    g.restore();
   }
   // The live trace: the actual waveform of the last few milliseconds, as a glowing line
   let liveCircle = false;   // true while drawing the lines of a circle whose scope is live
   const isLive = t => !!(t && S.live && S.play === t && S.live.t === t);
-  function drawLiveScope(g, G, P){
-    const Sg = scopeG(G), hh = Sg.h/2, L = S.live, b = L.buf, n = b.length; P = P || scopeColors(L.t.album);
+  function drawLiveScope(g, G, P, opt){
+    opt = opt || {};
+    const Sg = scopeG(G), hh = Sg.h/2, L = S.live; P = P || scopeColors(L.t.album);
+    const T = liveTrace(opt.ms || LIVE_MS), gain = opt.gain || 1;
     g.save(); g.beginPath(); g.arc(Sg.cx, Sg.cy, Sg.rs, 0, TAU); g.clip();
     g.fillStyle = P.bg; g.fillRect(Sg.cx - Sg.rs, Sg.cy - Sg.rs, 2*Sg.rs, 2*Sg.rs);
     g.strokeStyle = P.grid; g.lineWidth = 1; g.beginPath();
     for (let k = 1; k < 10; k++){ const x = Sg.x0 + k*Sg.w/10; g.moveTo(x, Sg.cy - Sg.rs); g.lineTo(x, Sg.cy + Sg.rs); }
     for (let k = -2; k <= 2; k++){ const y = Sg.cy + k*Sg.h/4; g.moveTo(Sg.cx - Sg.rs, y); g.lineTo(Sg.cx + Sg.rs, y); }
     g.stroke();
-    const N = Math.max(40, Math.min(n, Math.round(Sg.w*2))), path = new Path2D();
-    for (let i = 0; i <= N; i++){
-      const v = b[Math.min(n - 1, Math.round(i/N*(n - 1)))], x = Sg.x0 + i/N*Sg.w, y = Sg.cy - Math.max(-1, Math.min(1, v))*hh;
-      if (i) path.lineTo(x, y); else path.moveTo(x, y);
-    }
-    const lw = Math.max(1, Sg.rs/60);
+    const path = new Path2D();
+    if (T){
+      const N = Math.max(40, Math.min(T.span, Math.round(Sg.w*2)));
+      for (let i = 0; i <= N; i++){
+        // with many samples per point, keep the extremes so the shape is never smoothed away
+        const a = T.start + Math.floor(i/N*(T.span - 1)), z = T.start + Math.floor((i + 1)/N*(T.span - 1));
+        let v = T.b[a]; if (z - a > 1){ let lo = v, hi = v; for (let k = a; k < z; k++){ const q = T.b[k]; if (q < lo) lo = q; if (q > hi) hi = q; } v = i % 2 ? hi : lo; }
+        const x = Sg.x0 + i/N*Sg.w, y = Sg.cy - Math.max(-1.08, Math.min(1.08, v*gain))*hh;
+        if (i) path.lineTo(x, y); else path.moveTo(x, y);
+      }
+    } else { path.moveTo(Sg.x0, Sg.cy); path.lineTo(Sg.x1, Sg.cy); }
+    const lw = opt.big ? 1.6 : Math.max(1, Sg.rs/60);   // a fine line on the big screen, as on a real scope
     g.lineJoin = 'round'; g.lineCap = 'round';
     g.strokeStyle = P.trace; g.globalAlpha = 0.25; g.lineWidth = lw*4; g.stroke(path);   // phosphor glow
     g.globalAlpha = 0.95; g.lineWidth = lw*1.3; g.stroke(path);
     g.strokeStyle = P.core; g.globalAlpha = 0.9; g.lineWidth = lw*0.55; g.stroke(path);
     g.globalAlpha = 1;
-    if (Sg.rs > 45){   // time across the screen, as on a scope's timebase
+    if (opt.big){   // scales, as printed on a scope's screen
+      const fs = Math.max(11, Math.round(Sg.rs/26));
+      g.font = '500 ' + fs + 'px ' + FONT; g.fillStyle = P.label; g.textBaseline = 'middle';
+      g.textAlign = 'center';
+      const span = T ? T.ms : opt.ms;
+      for (let k = 2; k <= 8; k += 2){ const x = Sg.x0 + k*Sg.w/10, v = span*k/10; g.fillText(v < 10 && v % 1 ? v.toFixed(1) : Math.round(v), x, Sg.cy + Sg.h/2 + fs*1.6); }
+      g.fillText('ms · ' + Math.round(span) + ' ms across', Sg.cx, Sg.cy + Sg.h/2 + fs*3.4);
+      g.textAlign = 'left';
+      [[1,'+' + (1/gain).toFixed(gain === 1 ? 0 : 2)], [0,'0'], [-1,'−' + (1/gain).toFixed(gain === 1 ? 0 : 2)]].forEach(([k, lab]) => g.fillText(lab, Sg.x0 + 4, Sg.cy - k*hh - (k ? 0 : fs*0.7)));
+      g.textAlign = 'center'; g.font = '600 ' + fs + 'px ' + FONT;
+      g.fillText(S.playing && S.play === L.t ? 'LIVE' : 'HOLD', Sg.cx, Sg.cy - Sg.h/2 - fs*1.6);
+    } else if (Sg.rs > 45){   // time across the screen, as on a scope's timebase
       g.font = '500 9px ' + FONT; g.fillStyle = P.label; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText(S.playing ? 'LIVE' : 'HOLD', Sg.cx, Sg.cy - Sg.h/2 - Sg.rs*0.16);
-      g.fillText(Math.round(L.ms) + ' ms across', Sg.cx, Sg.cy + Sg.h/2 + Sg.rs*0.16);
+      const span = T ? T.ms : LIVE_MS;
+      if (Sg.rs >= SCALE_MIN) scopeScale(g, Sg, P, [fmtMs(span*0.2), fmtMs(span*0.5), fmtMs(span*0.8) + ' ms']);
+      else g.fillText(Math.round(span) + ' ms across', Sg.cx, Sg.cy + Sg.h/2 + Sg.rs*0.16);
+    }
+    if (g.canvas === S.scopeHotCv && !opt.big){   // hover cue: it can be enlarged
+      g.restore(); g.save();
+      g.shadowColor = P.trace; g.shadowBlur = 14; g.strokeStyle = P.trace; g.globalAlpha = 0.9; g.lineWidth = 2;
+      g.beginPath(); g.arc(Sg.cx, Sg.cy, Sg.rs - 1, 0, TAU); g.stroke();
     }
     g.restore();
   }
+  // ---------- Enlarged oscilloscope ----------
+  const scopeBox = $('scopeBox'), sbcv = $('sbcv'), sbDisc = $('sbDisc');
+  const SB = { ms: 30, gain: 1, from: null, closing: false, anim: null, pending: 0 };
+  // Is the pointer on a live scope screen? (the circle's own canvas and geometry)
+  function onLiveScope(e, canvas, G, live){
+    if (!live || !G) return false;
+    const b = canvas.getBoundingClientRect(), k = b.width / G.size || 1, Sg = scopeG(G);
+    const x = (e.clientX - b.left)/k, y = (e.clientY - b.top)/k;
+    return (x - Sg.cx)**2 + (y - Sg.cy)**2 <= Sg.rs*Sg.rs;
+  }
+  function scopeHover(e, canvas, G, live, redraw){
+    const on = onLiveScope(e, canvas, G, live);
+    if (on){
+      canvas.style.cursor = 'zoom-in'; showTip(e, 'Oscilloscope · click to enlarge', 'the live waveform, with adjustable time and amplitude');
+      if (S.scopeHotCv !== canvas){ S.scopeHotCv = canvas; if (!S.playing && redraw) redraw(); }
+      return true;
+    }
+    if (S.scopeHotCv === canvas){ S.scopeHotCv = null; canvas.style.cursor = ''; if (!S.playing && redraw) redraw(); }
+    return false;
+  }
+  // a click on a live screen opens it after a moment, so a double-click can still mean what it did
+  function scopeClick(e, canvas, G, live){
+    if (!onLiveScope(e, canvas, G, live)) return false;
+    clearTimeout(SB.pending); SB.pending = setTimeout(() => openScope(canvas, G), 260);
+    return true;
+  }
+  function cancelScopeOpen(){ clearTimeout(SB.pending); }
+  function sbButtons(){
+    const mk = (box, vals, key, fmtv) => { const el = $(box);
+      if (!el.childElementCount) vals.forEach(v => { const b2 = document.createElement('button'); b2.textContent = fmtv(v); b2.dataset.v = v;
+        b2.addEventListener('click', ev => { ev.stopPropagation(); SB[key] = v; sbButtons(); drawScopeBig(); }); el.appendChild(b2); });
+      [...el.children].forEach(b2 => b2.setAttribute('aria-pressed', String(SB[key] === +b2.dataset.v))); };
+    mk('sbTime', [10, 30, 100, 300], 'ms', v => v + ' ms'); mk('sbGain', [1, 2, 4], 'gain', v => '×' + v);
+  }
+  function drawScopeBig(){
+    if (!scopeBox.open || !SB.G) return;
+    const g = sbcv.getContext('2d'), G = SB.G;
+    g.setTransform(SB.dpr,0,0,SB.dpr,0,0); g.clearRect(0, 0, G.size, G.size);
+    const P = scopeColors(S.live ? S.live.t.album : (S.play && S.play.album));
+    sbDisc.style.background = P.bg;
+    if (S.live) drawLiveScope(g, G, P, { big: true, ms: SB.ms, gain: SB.gain });
+    else { const Sg = scopeG(G); g.fillStyle = P.bg; g.beginPath(); g.arc(Sg.cx, Sg.cy, Sg.rs, 0, TAU); g.fill(); }
+    const t = S.live ? S.live.t : S.play;
+    $('sbTitle').textContent = t ? 'Oscilloscope · ' + t.no + '. ' + t.title + ' · ' + fmt(curTime()) : 'Oscilloscope';
+  }
+  // the transform that lays the big screen exactly over a small one
+  function sbOver(src){
+    const b = sbDisc.getBoundingClientRect(), Sg = scopeG(SB.G), s2 = src.r / Sg.rs;
+    return 'translate(' + (src.x - b.left - s2*Sg.cx) + 'px,' + (src.y - b.top - s2*Sg.cy) + 'px) scale(' + s2 + ')';
+  }
+  function sbSource(){
+    const F = SB.from; if (!F || !F.canvas.isConnected) return null;
+    const b = F.canvas.getBoundingClientRect(); if (!b.width) return null;
+    const k = b.width / F.G.size, Sg = scopeG(F.G);
+    return { x: b.left + Sg.cx*k, y: b.top + Sg.cy*k, r: Sg.rs*k };
+  }
+  function openScope(canvas, G){
+    if (scopeBox.open || !S.live) return;
+    hideTip(); S.scopeHotCv = null; canvas.style.cursor = '';
+    const size = Math.round(Math.min(innerWidth*0.82, innerHeight*0.7)), dpr = window.devicePixelRatio || 1;
+    SB.G = { size, cx: size/2, cy: size/2, R0: (size/2)/0.95 };   // the screen fills the whole disc SB.dpr = dpr; SB.from = { canvas, G }; SB.closing = false;
+    sbcv.width = sbcv.height = Math.round(size*dpr); sbcv.style.width = sbcv.style.height = size + 'px';
+    sbButtons();
+    scopeBox.showModal();
+    drawScopeBig();
+    const src = sbSource();
+    if (src && !reducedMotion() && sbDisc.animate){
+      if (SB.anim) SB.anim.cancel();
+      SB.anim = sbDisc.animate([{ transform: sbOver(src) }, { transform: 'none' }], { duration: 340, easing: 'cubic-bezier(.2,.7,.2,1)' });
+      $('sbCap').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 340, easing: 'ease' });
+    }
+  }
+  function closeScope(){
+    if (!scopeBox.open || SB.closing) return;
+    const done = () => { scopeBox.close(); SB.closing = false; scopeBox.getAnimations({ subtree: true }).forEach(a => a.cancel()); drawAll(); };
+    const src = sbSource();
+    if (!src || reducedMotion() || !sbDisc.animate){ done(); return; }
+    SB.closing = true;
+    if (SB.anim) SB.anim.cancel();
+    SB.anim = sbDisc.animate([{ transform: 'none' }, { transform: sbOver(src) }], { duration: 300, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' });
+    $('sbCap').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: 'forwards' });
+    try { scopeBox.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, pseudoElement: '::backdrop', fill: 'forwards' }); } catch (e){}
+    SB.anim.onfinish = done;
+  }
+  scopeBox.addEventListener('click', e => { if (!e.target.closest('.sb-ctrl') && e.target !== sbcv) closeScope(); });
+  scopeBox.addEventListener('cancel', e => { e.preventDefault(); closeScope(); });
+
+  // A small scale on screens big enough to read it: amplitude (full scale) up the left, and three
+  // time marks along the bottom, at the 2nd, 5th and 8th grid lines
+  const SCALE_MIN = 58;
+  function scopeScale(g, Sg, P, times){
+    if (Sg.rs < SCALE_MIN) return;
+    const fs = Sg.rs > 150 ? 10 : 9, hh = Sg.h/2;
+    g.font = '500 ' + fs + 'px ' + FONT; g.fillStyle = P.label; g.textBaseline = 'middle';
+    g.textAlign = 'left';
+    const ax = Sg.x0 + Sg.w*0.055;
+    g.fillText('+1', ax, Sg.cy - hh + fs*0.2); g.fillText('0', ax, Sg.cy - fs*0.75); g.fillText('−1', ax, Sg.cy + hh - fs*0.2);
+    g.textAlign = 'center';
+    [0.2, 0.5, 0.8].forEach((u, i) => g.fillText(times[i], Sg.x0 + u*Sg.w, Sg.cy + hh + fs*1.3));
+    // tick marks on the centre line for the labelled times
+    g.strokeStyle = P.label; g.lineWidth = 1; g.beginPath();
+    [0.2, 0.5, 0.8].forEach(u => { const x = Sg.x0 + u*Sg.w; g.moveTo(x, Sg.cy + hh - 3); g.lineTo(x, Sg.cy + hh + 2); });
+    g.stroke();
+  }
+  const fmtMs = v => (v < 10 && v % 1 ? v.toFixed(1) : String(Math.round(v)));
+  const fmtT = (s0, fine) => fine ? fmt(s0) + '.' + Math.floor((s0 % 1)*10) : fmt(s0);
+
   // peak and RMS envelopes (0…1) shown mirrored, as an oscillogram of a long stretch looks
   const envGet = (peak, rms) => (i0, i1, out) => {
     let pk = 0, rs = 0;
@@ -1372,7 +1530,7 @@
     let last = { t:0, x:0, y:0 };
     return e => {
       const now = performance.now();
-      if (now - last.t < 380 && Math.abs(e.clientX - last.x) < 24 && Math.abs(e.clientY - last.y) < 24){ last.t = 0; onDouble(e); return; }
+      if (now - last.t < 380 && Math.abs(e.clientX - last.x) < 24 && Math.abs(e.clientY - last.y) < 24){ last.t = 0; cancelScopeOpen(); onDouble(e); return; }
       last = { t:now, x:e.clientX, y:e.clientY };
       onSingle(e);
     };
@@ -1401,11 +1559,13 @@
         al.loadBtn.addEventListener('click', () => queueAlbum(al));
         al.stripBox.setAttribute('aria-label', al.name + ' by ' + ar.name + '. Press Enter to open, Space to play.');
         al.cv.addEventListener('pointerdown', tapper(e => {
+          if (al.L && scopeClick(e, al.cv, al.L.G, !!(S.play && S.play.album === al && isLive(S.play)))) return;
           const hit = stripHit(al, e); if (!hit) return;
           if (nearPlayhead(hit.f, hit.r, phAlbum(al))) playheadClick(); else playTrack(hit.t, hit.at);
         }, () => { hideTip(); openAlbum(al); }));
         al.cv.addEventListener('pointermove', e => {
           if (e.pointerType === 'touch') return;
+          if (al.L && scopeHover(e, al.cv, al.L.G, !!(S.play && S.play.album === al && isLive(S.play)), () => drawCell(al))){ al.hover = null; al.phRaw = null; al.phHot = false; return; }
           al.hover = stripHit(al, e);
           const ph = phAlbum(al);
           al.phRaw = al.hover ? { f: al.hover.f, r: al.hover.r } : null;
@@ -1414,7 +1574,7 @@
           else if (al.hover) showTip(e, al.hover.t.no + '. ' + al.hover.t.title + ', ' + fmt(al.hover.at)); else hideTip();
           drawCell(al);
         });
-        al.cv.addEventListener('pointerleave', () => { al.hover = null; al.phRaw = null; al.phHot = false; al.cv.style.cursor = ''; hideTip(); drawCell(al); });
+        al.cv.addEventListener('pointerleave', () => { if (S.scopeHotCv === al.cv) S.scopeHotCv = null; al.hover = null; al.phRaw = null; al.phHot = false; al.cv.style.cursor = ''; hideTip(); drawCell(al); });
         al.stripBox.addEventListener('keydown', e => {
           if (e.key === 'Enter'){ e.preventDefault(); e.stopPropagation(); openAlbum(al); }
           else if (e.key === ' '){ e.preventDefault(); e.stopPropagation();
@@ -1680,11 +1840,13 @@
         return { f: p.f, at: p.f / arc * t.dur, r: p.r };
       };
       t.cv.addEventListener('pointerdown', tapper(e => {
+        if (t.L && scopeClick(e, t.cv, t.L.G, isLive(t))) return;
         const h = hit(e); if (!h) return;
         if (nearPlayhead(h.f, h.r, phTile(t))) playheadClick(); else playTrack(t, h.at);
       }, () => { if (t.status === 'ready'){ hideTip(); openSongAnimated(t); } }));
       t.cv.addEventListener('pointermove', e => {
         if (e.pointerType === 'touch') return;
+        if (t.L && scopeHover(e, t.cv, t.L.G, isLive(t), () => drawTile(t))){ t.hover = null; t.phRaw = null; t.phHot = false; return; }
         t.hover = hit(e);
         const ph = phTile(t);
         t.phRaw = t.hover ? { f: t.hover.f, r: t.hover.r } : null;
@@ -1693,7 +1855,7 @@
         else if (t.hover) showTip(e, fmt(t.hover.at)); else hideTip();
         drawTile(t);
       });
-      t.cv.addEventListener('pointerleave', () => { t.hover = null; t.phRaw = null; t.phHot = false; t.cv.style.cursor = ''; hideTip(); drawTile(t); });
+      t.cv.addEventListener('pointerleave', () => { if (S.scopeHotCv === t.cv) S.scopeHotCv = null; t.hover = null; t.phRaw = null; t.phHot = false; t.cv.style.cursor = ''; hideTip(); drawTile(t); });
       t.box.addEventListener('keydown', e => {
         if (t.status !== 'ready') return;
         if (e.key === 'Enter'){ e.preventDefault(); e.stopPropagation(); openSongAnimated(t); }
@@ -1761,7 +1923,7 @@
     g.drawImage(t.base, 0, 0, G.size, G.size);
     const isPlay = S.play === t, pf = isPlay ? curTime()/t.dur : -1;
     liveCircle = isPlay && isLive(t);
-    if (liveCircle) drawLiveScope(g, G); else drawScope(g, G, COLS, envGet(t.peak, t.rms), u => u <= pf, scopeColors(t.album));
+    if (liveCircle) drawLiveScope(g, G); else drawScope(g, G, COLS, envGet(t.peak, t.rms), u => u <= pf, scopeColors(t.album), [0, t.dur]);
     if (t.phRaw){ const hot = nearPlayhead(t.phRaw.f, t.phRaw.r, phTile(t)); if (hot !== t.phHot){ t.phHot = hot; t.cv.style.cursor = hot ? 'pointer' : ''; if (t.hover) t.hover.f = t.phRaw.f; } }
     if (t.hover && !t.phHot) irisLine(g, G, t.hover.f, C, 1);
     if (isPlay) playheadLine(g, G, pf*arc, C, 2, t.phHot);
@@ -1909,7 +2071,7 @@
     // finished pictures are made once, and each frame reveals the played one up to the playhead.
     const bkey = key + '|' + (t.gain || 0);
     if (!t.sbands || t.sbands.key !== bkey || t.sbands.stops !== t.album.stops){
-      const mk = played => { const c = document.createElement('canvas'); c.width = c.height = Math.round(G.size*Ly.dpr); const x = c.getContext('2d'); x.setTransform(Ly.dpr,0,0,Ly.dpr,0,0); drawScope(x, G, COLS, envGet(t.peak, t.rms), () => played, scopeColors(t.album)); return c; };
+      const mk = played => { const c = document.createElement('canvas'); c.width = c.height = Math.round(G.size*Ly.dpr); const x = c.getContext('2d'); x.setTransform(Ly.dpr,0,0,Ly.dpr,0,0); drawScope(x, G, COLS, envGet(t.peak, t.rms), () => played, scopeColors(t.album), [0, t.dur]); return c; };
       t.sbands = { key: bkey, stops: t.album.stops, fresh: mk(false), played: mk(true) };
     }
     g.drawImage(t.sbands.fresh, 0, 0, G.size, G.size);
@@ -2212,7 +2374,7 @@
         let lo = 0, hi = 0, rs = 0;
         for (let i = c0 + i0; i < c0 + i1; i++){ if (i < 0 || i >= O.n) continue; if (O.min[i] < lo) lo = O.min[i]; if (O.max[i] > hi) hi = O.max[i]; if (O.rms[i] > rs) rs = O.rms[i]; }
         out[0] = Math.max(-1, lo); out[1] = Math.min(1, hi); rs = Math.min(1, rs); out[2] = -rs; out[3] = rs;
-      }, u => u <= pf, scopeColors(M.t.album));
+      }, u => u <= pf, scopeColors(M.t.album), [t0, WIN]);
     }
     // Seconds around the outside move with the window
     const ticks = [];
@@ -2250,7 +2412,7 @@
     try {
       const ctx = audioCtx();
       const src = ctx.createMediaElementSource(audio), an = ctx.createAnalyser();
-      an.fftSize = 4096; an.smoothingTimeConstant = 0;
+      an.fftSize = 32768; an.smoothingTimeConstant = 0;   // about 0.7 s of sound: enough for the 300 ms timebase
       src.connect(an); an.connect(ctx.destination);
       S.an = an; S.abuf = new Float32Array(an.fftSize);
     } catch (e){ S.an = null; }
@@ -2260,14 +2422,17 @@
   const LIVE_MS = 30;
   function liveFrame(){
     if (!S.an || !S.playing || S.awaitSeek || audio.paused) return;
-    const b = S.abuf; S.an.getFloatTimeDomainData(b);
-    const sr = S.ctx.sampleRate, span = Math.min(b.length >> 1, Math.round(sr*LIVE_MS/1000));
-    let start = b.length - span, best = -1;
-    for (let i = b.length - span - 1; i > (b.length >> 2); i--){ if (b[i-1] < 0 && b[i] >= 0){ best = i; break; } }
-    if (best > 0) start = best;
-    if (!S.live || S.live.t !== S.play) S.live = { t: S.play, buf: new Float32Array(span) };
-    if (S.live.buf.length !== span) S.live.buf = new Float32Array(span);
-    S.live.buf.set(b.subarray(start, start + span)); S.live.ms = span/sr*1000;
+    if (!S.live || S.live.t !== S.play) S.live = { t: S.play, raw: new Float32Array(S.abuf.length), sr: S.ctx.sampleRate };
+    S.an.getFloatTimeDomainData(S.live.raw);
+  }
+  // The stretch to show for a timebase of `ms`: the newest one that starts on a rising zero-crossing
+  function liveTrace(ms){
+    const L = S.live; if (!L || !L.raw) return null;
+    const b = L.raw, n = b.length, span = Math.min(Math.floor(n*0.8), Math.round(L.sr*ms/1000));
+    let start = n - span;
+    const stop = Math.max(1, n - span - Math.round(L.sr*0.06));
+    for (let i = n - span - 1; i > stop; i--){ if (b[i-1] < 0 && b[i] >= 0){ start = i; break; } }
+    return { b, start, span, ms: span/L.sr*1000 };
   }
   const urlOf = t => t.url || (t.url = srcUrl(t.src));
   function setTime(at){ S.awaitSeek = true; try { audio.currentTime = at; } catch (e){} }
@@ -2349,6 +2514,7 @@
   }
   function tick(){
     liveFrame();
+    if (scopeBox.open){ drawScopeBig(); updateBar(); if (S.playing) requestAnimationFrame(tick); else loopRunning = false; return; }
     if (S.view === 'overview' && S.play) drawCell(S.play.album);
     else if (S.view === 'album' && S.play) drawTile(S.play);
     else if (S.view === 'song') drawSong();
@@ -2428,6 +2594,7 @@
 
   cv.addEventListener('pointerdown', tapper(
     e => {
+      if (S.layout && scopeClick(e, cv, S.layout.G, isLive(S.song))) return;
       const h = songHit(e); if (!h) return;
       if (nearPlayhead(h.f, h.r, phSong())) playheadClick();
       else playTrack(S.song, h.at);
@@ -2436,6 +2603,7 @@
   ));
   cv.addEventListener('pointermove', e => {
     if (!S.layout || e.pointerType === 'touch') return;
+    if (scopeHover(e, cv, S.layout.G, isLive(S.song), drawSong)){ S.hover = null; S.hoverR = null; S.songRaw = null; S.phHot = false; return; }
     const h = songHit(e); S.hover = h ? h.f : null;
     const ph = phSong();
     S.songRaw = h ? { f: h.f, r: h.r } : null;
@@ -2448,7 +2616,7 @@
     else if (h) ro ? showTip(e, fmt(h.at) + '  ·  ' + ro.text, ro.sub) : showTip(e, fmt(h.at)); else hideTip();
     if (!S.playing) drawSong();
   });
-  cv.addEventListener('pointerleave', () => { S.hover = null; S.hoverR = null; S.songRaw = null; S.phHot = false; cv.style.cursor = ''; hideTip(); if (!S.playing) drawSong(); });
+  cv.addEventListener('pointerleave', () => { if (S.scopeHotCv === cv) S.scopeHotCv = null; S.hover = null; S.hoverR = null; S.songRaw = null; S.phHot = false; cv.style.cursor = ''; hideTip(); if (!S.playing) drawSong(); });
   const microPolar = e => scopeHit(e, mcv, S.mlayout.G, ARC, isLive(S.micro && S.micro.t)) || polarAt(e, mcv, S.mlayout.G);
   const microTime = e => {
     if (!S.micro || !S.mlayout) return null;
@@ -2458,6 +2626,7 @@
     return tt >= 0 && tt <= S.micro.t.dur ? tt : null;
   };
   mcv.addEventListener('pointerdown', tapper(e => {
+    if (S.mlayout && scopeClick(e, mcv, S.mlayout.G, !!(S.micro && isLive(S.micro.t)))) return;
     const tt = microTime(e); if (tt === null) return;
     const p = microPolar(e);
     const onPh = nearPlayhead(p.f, p.r, phMicro());
@@ -2470,6 +2639,7 @@
   function microTip(){
     const pt = S.mhoverPt;
     if (!pt || !S.micro || !S.mlayout || !S.microOpen){ return; }
+    if (scopeHover(pt, mcv, S.mlayout.G, isLive(S.micro.t), drawSong)){ S.mhoverR = null; S.mphHot = false; return; }
     const tt = microTime(pt), pp = microPolar(pt);
     S.mphHot = !!(tt !== null && nearPlayhead(pp.f, pp.r, phMicro()));
     mcv.style.cursor = S.mphHot ? 'pointer' : '';
@@ -2487,12 +2657,13 @@
     microTip();
     if (!S.playing) drawSong();
   });
-  mcv.addEventListener('pointerleave', () => { S.mhoverPt = null; S.mhoverR = null; S.mphHot = false; mcv.style.cursor = ''; hideTip(); if (!S.playing) drawSong(); });
+  mcv.addEventListener('pointerleave', () => { if (S.scopeHotCv === mcv) S.scopeHotCv = null; S.mhoverPt = null; S.mhoverR = null; S.mphHot = false; mcv.style.cursor = ''; hideTip(); if (!S.playing) drawSong(); });
   plot.addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); toggle(); } });
 
   document.addEventListener('keydown', e => {
     const inControl = e.target.closest && e.target.closest('input, button, textarea, select');
-    if (refs.open || howto.open || lightbox.open) return;   // the references box handles its own keys
+    if (scopeBox.open && e.key === ' '){ e.preventDefault(); toggle(); drawScopeBig(); return; }   // play/pause keeps working over the scope
+    if (refs.open || howto.open || lightbox.open || scopeBox.open) return;   // the references box handles its own keys
     if (e.key === 'Escape'){
       if (S.view === 'song'){ e.preventDefault(); if (S.microOpen) closeMicro(); else backToAlbum(); return; }
       if (S.view === 'album'){ e.preventDefault(); backToOverview(); return; }
