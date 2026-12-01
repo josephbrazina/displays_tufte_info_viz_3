@@ -355,7 +355,7 @@
     </div>
     <div class="micro-head" id="microHead" hidden></div>
     <p class="hint" id="songHint">Click to play · double-click for a 20-second close-up · point at the ring for its frequency · <kbd>Space</kbd> play/pause · <kbd>←</kbd> <kbd>→</kbd> ±5 s · <kbd>Esc</kbd> back</p>
-    <p class="hint" id="microHint" hidden><span id="microTitle">Close-up: 20 s around the playhead (at 6 o’clock), from the outlined slice</span> · click to play from there · <kbd>Esc</kbd> or × closes it</p>
+    <p class="hint" id="microHint" hidden><span id="microTitle">Close-up: 20 s around the playhead (at 6 o’clock), from the outlined slice; its screen shows 10 ms</span> · click to play from there · <kbd>Esc</kbd> or × closes it</p>
   </section>
 </main>
 
@@ -371,7 +371,7 @@
   <h3>The ring</h3>
   <p class="howto-p">Low frequencies sit on the inner edge of the ring and high frequencies on the outer edge. Every album shares one loudness scale: lighter color means louder sound. Each album takes its hues from its own cover.</p>
   <h3>The oscilloscope inside</h3>
-  <p class="howto-p">The green screen in the middle works like an oscilloscope. While a song plays, its screen shows the live waveform: just the last 30 milliseconds of sound, redrawn continuously and held when paused. Like the ring, each album's screen takes its colours from its cover. Click a live screen to open it large, where you can change how much time it spans and how far it is amplified. Circles that are not playing show loudness over their whole length instead, left to right, with the peaks in darker green and the average level as a pale core.</p>
+  <p class="howto-p">The green screen in the middle works like an oscilloscope. While a song plays, its screen shows the live waveform: just the last 30 milliseconds of sound, redrawn continuously and held when paused. The 20-second close-up's screen zooms in further, to the last 10 milliseconds. Like the ring, each album's screen takes its colours from its cover. Click a live screen to open it large, where you can change how much time it spans and how far it is amplified. Circles that are not playing show loudness over their whole length instead, left to right, with the peaks in darker green and the average level as a pale core.</p>
   <h3>Using it</h3>
   <p class="howto-p">Albums load when you ask for them. Click a circle to play from that spot; double-click it or click the album’s name to open it. Click an artist’s name (or press <kbd>1</kbd>–<kbd>5</kbd>) to see just their albums, larger; <kbd>0</kbd> or <kbd>Esc</kbd> shows everyone again.</p>
 </dialog>
@@ -1054,10 +1054,10 @@
       [[1,'+' + (1/gain).toFixed(gain === 1 ? 0 : 2)], [0,'0'], [-1,'−' + (1/gain).toFixed(gain === 1 ? 0 : 2)]].forEach(([k, lab]) => g.fillText(lab, Sg.x0 + 4, Sg.cy - k*hh - (k ? 0 : fs*0.7)));
       g.textAlign = 'center'; g.font = '600 ' + fs + 'px ' + FONT;
       g.fillText(S.playing && S.play === L.t ? 'LIVE' : 'HOLD', Sg.cx, Sg.cy - Sg.h/2 - fs*1.6);
-    } else if (Sg.rs > 45){   // time across the screen, as on a scope's timebase
+    } else if (Sg.rs > 45 && !opt.bare){   // time across the screen, as on a scope's timebase
       g.font = '500 9px ' + FONT; g.fillStyle = P.label; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText(S.playing ? 'LIVE' : 'HOLD', Sg.cx, Sg.cy - Sg.h/2 - Sg.rs*0.16);
-      const span = T ? T.ms : LIVE_MS;
+      const span = T ? T.ms : (opt.ms || LIVE_MS);
       if (Sg.rs >= SCALE_MIN) scopeScale(g, Sg, P, [fmtMs(span*0.2), fmtMs(span*0.5), fmtMs(span*0.8) + ' ms']);
       else g.fillText(Math.round(span) + ' ms across', Sg.cx, Sg.cy + Sg.h/2 + Sg.rs*0.16);
     }
@@ -1128,7 +1128,9 @@
     if (scopeBox.open || !S.live) return;
     hideTip(); S.scopeHotCv = null; canvas.style.cursor = '';
     const size = Math.round(Math.min(innerWidth*0.82, innerHeight*0.7)), dpr = window.devicePixelRatio || 1;
-    SB.G = { size, cx: size/2, cy: size/2, R0: (size/2)/0.95 };   // the screen fills the whole disc SB.dpr = dpr; SB.from = { canvas, G }; SB.closing = false;
+    SB.G = { size, cx: size/2, cy: size/2, R0: (size/2)/0.95 };   // the screen fills the whole disc
+    SB.dpr = dpr; SB.from = { canvas, G }; SB.closing = false;
+    SB.ms = canvas === mcv ? MICRO_LIVE_MS : LIVE_MS;   // opens at the timebase of the screen it came from
     sbcv.width = sbcv.height = Math.round(size*dpr); sbcv.style.width = sbcv.style.height = size + 'px';
     sbButtons();
     scopeBox.showModal();
@@ -1923,7 +1925,8 @@
     g.drawImage(t.base, 0, 0, G.size, G.size);
     const isPlay = S.play === t, pf = isPlay ? curTime()/t.dur : -1;
     liveCircle = isPlay && isLive(t);
-    if (liveCircle) drawLiveScope(g, G); else drawScope(g, G, COLS, envGet(t.peak, t.rms), u => u <= pf, scopeColors(t.album), [0, t.dur]);
+    // the songs in album view stay clean: no scale or labels on their screens
+    if (liveCircle) drawLiveScope(g, G, null, { bare: true }); else drawScope(g, G, COLS, envGet(t.peak, t.rms), u => u <= pf, scopeColors(t.album));
     if (t.phRaw){ const hot = nearPlayhead(t.phRaw.f, t.phRaw.r, phTile(t)); if (hot !== t.phHot){ t.phHot = hot; t.cv.style.cursor = hot ? 'pointer' : ''; if (t.hover) t.hover.f = t.phRaw.f; } }
     if (t.hover && !t.phHot) irisLine(g, G, t.hover.f, C, 1);
     if (isPlay) playheadLine(g, G, pf*arc, C, 2, t.phHot);
@@ -2118,7 +2121,7 @@
   async function openMicro(e){
     const t = S.song, h = songHit(e); if (!h) return;
     if (S.closing) cancelFly();
-    const MT = 'Close-up: 20 s around the playhead (at 6 o’clock), from the outlined slice';
+    const MT = 'Close-up: 20 s around the playhead (at 6 o’clock), from the outlined slice; its screen shows 10 ms';
     if (!S.microOpen){ $('microTitle').textContent = 'Loading close-up…'; microHint.hidden = false; $('songHint').hidden = true; }
     let cur;
     try { cur = await ensureDecoded(t); } catch (err){ $('microTitle').textContent = 'This song couldn’t be decoded for a close-up.'; return; }
@@ -2367,7 +2370,7 @@
     // The oscillogram for the same 20 seconds: here the signal itself, above and below zero
     const O = M.t.osc;
     liveCircle = isLive(M.t) && pf >= 0 && pf <= 1;
-    if (liveCircle) drawLiveScope(g, G);
+    if (liveCircle) drawLiveScope(g, G, null, { ms: MICRO_LIVE_MS });
     else if (O){
       const c0 = Math.floor(t0*OCPS), nW = WIN*OCPS;
       drawScope(g, G, nW, (i0, i1, out) => {
@@ -2419,7 +2422,7 @@
   }
   // Take the newest stretch of sound, triggered like a scope on a rising zero-crossing so the trace
   // stands still instead of rolling. While paused the last trace is held.
-  const LIVE_MS = 30;
+  const LIVE_MS = 30, MICRO_LIVE_MS = 10;   // the close-up's screen zooms in three times further
   function liveFrame(){
     if (!S.an || !S.playing || S.awaitSeek || audio.paused) return;
     if (!S.live || S.live.t !== S.play) S.live = { t: S.play, raw: new Float32Array(S.abuf.length), sr: S.ctx.sampleRate };
