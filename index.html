@@ -149,7 +149,16 @@
   }
   .tile h3{ display:flex; gap:.55rem; align-items:baseline; margin:0 0 .4rem; font-size:.9rem; font-weight:500; line-height:1.25; }
   .tile .no{ color:var(--faint); font-variant-numeric:tabular-nums; min-width:1.4em; }
-  .tile .name{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; }
+  /* Song names wrap in full instead of being cut off: number, name and length flow as one line of text */
+  .tile h3{ display:block; overflow-wrap:anywhere; }
+  .tile .no{ display:inline-block; min-width:0; margin-right:.4em; }
+  .tile .name{ overflow:visible; white-space:normal; }
+  .tile .dur{ margin-left:.45em; white-space:nowrap; }
+  /* Fitted grid: labels use the full column width; circles are centred under them and sit on a
+     common line in each row, so a long name only makes its own row taller */
+  .grid.fit .tile{ display:flex; flex-direction:column; justify-content:flex-end; }
+  .grid.fit .tile h3{ text-align:center; }
+  .grid.fit .tplot{ width:var(--tile); max-width:none; margin:0 auto; }
   .tile .dur{ color:var(--faint); font-weight:400; font-variant-numeric:tabular-nums; }
   .tile.playing .name{ font-weight:600; }
   .tile.playing .no::before{ content:"▸ "; color:var(--ink); }
@@ -169,7 +178,6 @@
   .micro{ margin-top:1.5rem; }                       /* narrow screens: close-up sits below */
   .stage.split .micro{ position:absolute; margin:0; }
   #microPlot{ margin:0; }
-  #mcv{ transition:opacity .2s; }
   .micro-head{ display:flex; align-items:baseline; gap:1.25rem; flex-wrap:wrap; margin-top:.4rem; }
   .micro-head h2{ font-size:1rem; font-weight:500; margin:0; font-variant-numeric:tabular-nums; }
   #fly{ position:fixed; left:0; top:0; width:100vw; height:100vh; pointer-events:none; z-index:4; }
@@ -919,6 +927,10 @@
     };
     requestAnimationFrame(step);
   }
+  // Hand-over at the end of a flight without a flash: the real drawing first comes in fully
+  // underneath the moving picture, and only then does the moving picture go
+  const clamp01 = v => Math.max(0, Math.min(1, v));
+  const handoff = p => [clamp01((p - 0.72)/0.13), 1 - clamp01((p - 0.86)/0.14)];
   function cancelFly(){ flyToken++; if (flyDone) flyDone(); }
   const copyCanvas = c => { const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; o.getContext('2d').drawImage(c, 0, 0); return o; };
   // Where an irisgram's ring sits on screen: centre and outer radius, whatever the canvas padding or scale
@@ -947,6 +959,24 @@
     }
     g.globalAlpha = 1;
   }
+  // Canvas text wrapped onto at most `lines` lines, the last one ending in an ellipsis if it overflows
+  function wrapText(g, text, x, y, w, lh, lines){
+    const words = text.split(/\s+/).filter(Boolean), out = [];
+    let line = '', i = 0;
+    for (; i < words.length; i++){
+      const test = line ? line + ' ' + words[i] : words[i];
+      if (!line || g.measureText(test).width <= w){ line = test; continue; }
+      out.push(line); line = words[i];
+      if (out.length === lines - 1){ line = words.slice(i).join(' '); break; }
+    }
+    out.push(line);
+    let last = out[out.length - 1];
+    if (g.measureText(last).width > w){
+      while (last.length && g.measureText(last + '…').width > w) last = last.slice(0, -1);
+      out[out.length - 1] = last.trimEnd() + '…';
+    }
+    out.forEach((l, k) => g.fillText(l, x, y + k*lh));
+  }
   const inView = r => r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth;
   function enter(el){ el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); }
 
@@ -955,7 +985,7 @@
     if (S.view !== 'album' || !t.L || reducedMotion()){ openSong(t); return; }
     const items = S.album.tracks.filter(x => x.L && x.cv && x.li).map(x => {
       return { x, rect: x.cv.getBoundingClientRect(), G: x.L.G, img: copyCanvas(x.cv), no: String(x.no), name: x.title,
-               noR: x.li.querySelector('.no').getBoundingClientRect(), lab: x.li.querySelector('.name').getBoundingClientRect() };
+               head: x.li.querySelector('h3').getBoundingClientRect(), centre: $('grid').classList.contains('fit') };
     }).filter(o => inView(o.rect) || o.x === t);
     const sel = items.find(o => o.x === t);
     openSong(t);
@@ -968,17 +998,18 @@
         if (o !== sel){ const r = ringOf(o.rect, o.G); drawSnap(g, o.img, o.G, r.x, r.y, r.R*(1 - 0.06*(1 - fade)), fade); }
         if (fade > 0){   // song labels fade with their circles
           g.globalAlpha = fade; g.textBaseline = 'top'; g.font = '500 14.4px ' + FONT;
-          g.fillStyle = C.faint; g.fillText(o.no, o.noR.left, o.noR.top + 1);
-          g.fillStyle = C.ink; g.fillText(o.name, o.lab.left, o.lab.top + 1, Math.max(10, o.lab.width));
+          g.fillStyle = C.ink; g.textAlign = o.centre ? 'center' : 'left';
+          wrapText(g, o.no + '   ' + o.name, o.centre ? o.head.left + o.head.width/2 : o.head.left, o.head.top + 1, Math.max(10, o.head.width), 18, 8);
+          g.textAlign = 'left';
           g.globalAlpha = 1;
         }
       });
       const a = ringOf(sel.rect, sel.G), b = ringOf(cv.getBoundingClientRect(), S.layout.G);
-      const cf = p < 0.78 ? 0 : (p - 0.78)/0.22;   // hand over to the live drawing at the end
+      const [cf, ov] = handoff(p);   // hand over to the live drawing at the end
       cv.style.opacity = cf;
       // the song's arc (on the album's shared time scale) opens out into the full song circle as it travels
       const arc = songArc(t);
-      drawFan(g, sel.img, sel.G, lerp(a.x, b.x, e), lerp(a.y, b.y, e), lerp(a.R, b.R, e), 0, arc, 0, lerp(arc, ARC, e), 72, 1 - cf);
+      drawFan(g, sel.img, sel.G, lerp(a.x, b.x, e), lerp(a.y, b.y, e), lerp(a.R, b.R, e), 0, arc, 0, lerp(arc, ARC, e), 72, ov);
     }, () => { cv.style.opacity = ''; });
   }
   // Song → album: the song slides back into its place in the grid while the others fade back in
@@ -988,11 +1019,11 @@
     t.cv.style.opacity = 0;
     animate(700, (g, p) => {
       const e = ease(p), a = ringOf(from.rect, from.G), b = ringOf(t.cv.getBoundingClientRect(), t.L.G);
-      const cf = p < 0.78 ? 0 : (p - 0.78)/0.22;
+      const [cf, ov] = handoff(p);
       t.cv.style.opacity = cf;
       // and folds back to its arc on the album's time scale as it returns to the grid
       const arc = songArc(t);
-      drawFan(g, from.img, from.G, lerp(a.x, b.x, e), lerp(a.y, b.y, e), lerp(a.R, b.R, e), 0, ARC, 0, lerp(ARC, arc, e), 72, 1 - cf);
+      drawFan(g, from.img, from.G, lerp(a.x, b.x, e), lerp(a.y, b.y, e), lerp(a.R, b.R, e), 0, ARC, 0, lerp(ARC, arc, e), 72, ov);
     }, () => { t.cv.style.opacity = ''; });
   }
 
@@ -1170,6 +1201,11 @@
     sizeCells();
   }
   function focusArtist(ar, fromHash){
+    // Albums shown both before and after the change glide between their small and large places
+    const prev = S.focus, next = ar || null;
+    const movers = S.view === 'overview' && !flyDone && !reducedMotion() && prev !== next && !(prev && next)
+      ? (prev || next).albums.filter(al => al.L && al.cv).map(al => ({ al, rect: al.cv.getBoundingClientRect(), G: al.L.G, img: copyCanvas(al.cv) }))
+      : null;
     S.focus = ar || null;
     if (!fromHash){
       const h = ar ? '#' + slug(ar.name) : ' ';
@@ -1178,7 +1214,23 @@
     if (S.view !== 'overview'){ resetMicro(); showView('overview'); }
     applyFocus();
     window.scrollTo(0, 0);
+    if (movers && movers.length) glideAlbums(movers, prev);
     if (ar) ar.albums.forEach(queueAlbum);   // their albums start loading right away
+  }
+  // One artist ↔ all artists: the shown artist's albums glide to their new place and size;
+  // when returning to everyone, the other artists' rows fade in around them
+  function glideAlbums(movers, prev){
+    if (prev) S.artists.forEach(a => { if (a !== prev && a.row) enter(a.row); });
+    movers.forEach(m => { m.al.cv.style.opacity = 0; enter(m.al.cell.querySelector('.cell-head')); });
+    animate(700, (g, p) => {
+      const e = ease(p), [cf, ov] = handoff(p);
+      movers.forEach(m => {
+        const al = m.al; if (!al.L) return;
+        al.cv.style.opacity = cf;
+        const a = ringOf(m.rect, m.G), b = ringOf(al.cv.getBoundingClientRect(), al.L.G);   // read live: layout may still settle
+        drawSnap(g, m.img, m.G, lerp(a.x, b.x, e), lerp(a.y, b.y, e), lerp(a.R, b.R, e), ov);
+      });
+    }, () => movers.forEach(m => { m.al.cv.style.opacity = ''; }));
   }
   function artistFromHash(){
     const h = decodeURIComponent(location.hash.slice(1)); if (!h) return null;
@@ -1266,7 +1318,7 @@
     enter($('vAlbum'));
     songs.forEach(b => b.t.cv.style.opacity = 0);
     animate(900, (g, p) => {
-      const src = ringOf(from.rect, from.G), cf = p < 0.8 ? 0 : (p - 0.8)/0.2;
+      const src = ringOf(from.rect, from.G), [cf, ov] = handoff(p);
       songs.forEach((b, i) => {
         const t = b.t; if (!t.L) return;
         t.cv.style.opacity = cf;
@@ -1274,7 +1326,7 @@
         const dest = ringOf(t.cv.getBoundingClientRect(), t.L.G), arc = songArc(t);
         const d0 = b.start/al.dur, d1 = b.end/al.dur;
         drawFan(g, from.img, from.G, lerp(src.x, dest.x, e), lerp(src.y, dest.y, e), lerp(src.R, dest.R, e),
-          d0, d1, lerp(d0, 0, e), lerp(d1, arc, e), 24, 1 - cf);
+          d0, d1, lerp(d0, 0, e), lerp(d1, arc, e), 24, ov);
       });
     }, () => songs.forEach(b => { b.t.cv.style.opacity = ''; }));
   }
@@ -1311,7 +1363,7 @@
     animate(900, (g, p) => {
       if (!al.L) return;
       const dest = ringOf(al.cv.getBoundingClientRect(), al.L.G);   // read live: the layout may still be settling
-      const cf = p < 0.8 ? 0 : (p - 0.8)/0.2;
+      const [cf, ov] = handoff(p);
       al.cv.style.opacity = cf;
       songs.forEach((o, i) => {
         // a slight stagger, so the songs arrive one after another around the circle
@@ -1319,7 +1371,7 @@
         const src = ringOf(o.rect, o.G);
         const d0 = o.b.start/al.dur, d1 = o.b.end/al.dur;
         drawFan(g, o.img, o.G, lerp(src.x, dest.x, e), lerp(src.y, dest.y, e), lerp(src.R, dest.R, e),
-          0, o.arc, lerp(0, d0, e), lerp(o.arc, d1, e), 24, 1 - cf);
+          0, o.arc, lerp(0, d0, e), lerp(o.arc, d1, e), 24, ov);
       });
     }, () => { al.cv.style.opacity = ''; drawCell(al); });
   }
@@ -1361,17 +1413,30 @@
     const grid = $('grid'), n = S.album.tracks.length;
     const W = grid.clientWidth, top = grid.getBoundingClientRect().top + window.scrollY;
     const H = window.innerHeight - top - 64 - 12;   // leave room for the player bar
-    const gx = 24, gy = 12, lab = 28;                // gaps between circles, song-name line
-    let best = { s:0, c:1 };
+    const gx = 24, gy = 12;                          // gaps between columns and rows
+    const heads = S.album.tracks.map(t => t.li && t.li.querySelector('h3'));
+    grid.classList.add('fit');
+    grid.style.gap = gy + 'px ' + gx + 'px'; grid.style.justifyContent = 'center';
+    // For each column count, wrap the names at that column width, add up the tallest label in
+    // each row, and keep the count that leaves room for the largest circles
+    let best = { s:0, c:1, cw:0 };
     for (let c = 1; c <= n; c++){
-      const rows = Math.ceil(n/c);
-      const s = Math.floor(Math.min(520, (W - (c-1)*gx)/c, (H - rows*lab - (rows-1)*gy)/rows));
-      if (s > best.s) best = { s, c };
+      const rows = Math.ceil(n/c), cw = Math.floor(Math.min(520, (W - (c-1)*gx)/c));
+      if (cw < 96 || cw <= best.s) continue;
+      grid.style.gridTemplateColumns = 'repeat(' + c + ', ' + cw + 'px)';
+      grid.style.setProperty('--tile', cw + 'px');
+      let labs = 0;
+      for (let r = 0; r < rows; r++) labs += Math.max(0, ...heads.slice(r*c, r*c + c).map(h => h ? h.offsetHeight : 0)) + 7;
+      const s = Math.floor(Math.min(cw, (H - labs - (rows-1)*gy)/rows));
+      if (s > best.s) best = { s, c, cw };
     }
-    if (best.s < 110){ grid.style.gridTemplateColumns = grid.style.gap = grid.style.justifyContent = ''; return; }
-    grid.style.gridTemplateColumns = 'repeat(' + best.c + ', ' + best.s + 'px)';
-    grid.style.gap = gy + 'px ' + gx + 'px';
-    grid.style.justifyContent = 'center';
+    if (best.s < 96){
+      grid.classList.remove('fit'); grid.style.gridTemplateColumns = grid.style.gap = grid.style.justifyContent = '';
+      grid.style.removeProperty('--tile');
+      return;   // very long albums on small screens keep the scrolling grid
+    }
+    grid.style.gridTemplateColumns = 'repeat(' + best.c + ', ' + best.cw + 'px)';
+    grid.style.setProperty('--tile', best.s + 'px');
   }
   function sizeTiles(){
     if (S.view !== 'album' || !S.album) return;
@@ -1551,8 +1616,7 @@
     S.microOpen = true; microEl.hidden = false; microHead.hidden = false; microHint.hidden = false;
     $('microTitle').textContent = 'Close-up: the 20 seconds around the playhead';
     stageAnim(); applyStage(); sizeMicro();
-    mcv.style.transition = 'none'; mcv.style.opacity = 0; void mcv.offsetWidth;   // hidden at once, never fading out first
-    mcv.style.transition = '';
+    mcv.style.opacity = 0;   // hidden until the pulled-out slice has opened over it
     drawSong();
     pullOutMicro();
   }
@@ -1568,7 +1632,9 @@
       const a = ringOf(cv.getBoundingClientRect(), Gs), b = ringOf(mcv.getBoundingClientRect(), Gm);
       const c = M.shown !== undefined ? M.shown : M.center;
       const fs0 = ARC*(c - WIN/2)/t.dur, fs1 = ARC*(c + WIN/2)/t.dur;
-      drawFan(g, mcv, Gm, lerp(a.x, b.x, e), lerp(a.y, b.y, e), lerp(a.R, b.R, e), 0, ARC, lerp(fs0, 0, e), lerp(fs1, ARC, e), 60, 1);
+      const [under, over] = handoff(p);
+      mcv.style.opacity = under;
+      drawFan(g, mcv, Gm, lerp(a.x, b.x, e), lerp(a.y, b.y, e), lerp(a.R, b.R, e), 0, ARC, lerp(fs0, 0, e), lerp(fs1, ARC, e), 60, over);
     }, () => { if (S.fly === F){ S.fly = null; mcv.style.opacity = ''; drawSong(); } });
   }
   // One set of buffers, grown when a longer song needs it, so switching songs allocates nothing new
