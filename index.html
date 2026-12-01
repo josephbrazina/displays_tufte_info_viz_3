@@ -72,7 +72,10 @@
   /* The key sits to the right of the title, so the circles below get the height */
   .head-row{ align-items:center; }
   .head-row h1{ margin-bottom:.2rem; }
-  .key{ flex:0 1 48rem; margin-left:auto; }
+  /* the key sits right beside the title (never on a row of its own), so all height below goes to the circles */
+  #vAlbum .head-row, #vSong .head-row{ flex-wrap:nowrap; }
+  #vAlbum .head-row > div:not(.key), #vSong .head-row > div:not(.key){ flex:0 0 auto; max-width:40%; }
+  .key{ flex:0 1 auto; min-width:0; margin-left:2.5rem; padding-left:1.25rem; border-left:1px solid var(--line); }
   .key .legend{ flex-wrap:wrap; row-gap:.1rem; }
   .key .hint{ max-width:none; }
   #vAlbum .crumbs, #vSong .crumbs{ margin-bottom:.6rem; }
@@ -122,6 +125,9 @@
     main.fill .matrix:not(.focus) .cell-head img{ width:clamp(52px, 50cqh, 120px); height:clamp(52px, 50cqh, 120px); }
     body.fill{ padding-bottom:0; overflow:hidden; }
   }
+  @media (min-width: 900px) and (min-height: 560px){
+    body.lock{ overflow:hidden; height:100vh; height:100dvh; padding-bottom:0; }
+  }
   @media (max-width: 900px){
     .artist-row{ grid-template-columns:repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
     .artist-row h2{ grid-column:1 / -1; }
@@ -159,6 +165,7 @@
 
   /* Album view */
   .album-cover{ width:88px; height:88px; object-fit:cover; flex:none; }
+  #vSong .album-cover{ width:72px; height:72px; }
   .grid{
     list-style:none; margin:.75rem 0 0; padding:0;
     display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap:2.25rem 2rem;
@@ -199,7 +206,7 @@
   .micro-x:focus-visible{ outline:2px solid var(--ink); outline-offset:2px; }
   .stage.split .micro{ position:absolute; margin:0; }
   #microPlot{ margin:0; }
-  #vSong > .hint{ max-width:120ch; }
+  #vSong > .hint{ max-width:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:.5rem; }
   .micro-head{ display:flex; align-items:baseline; gap:1.25rem; flex-wrap:wrap; margin-top:.4rem; }
   .micro-head h2{ font-size:1rem; font-weight:500; margin:0; font-variant-numeric:tabular-nums; }
   #fly{ position:fixed; left:0; top:0; width:100vw; height:100vh; pointer-events:none; z-index:4; }
@@ -230,6 +237,7 @@
     background:var(--ink); color:var(--bg); display:grid; place-items:center; flex:none;
   }
   .play svg{ width:.9rem; height:.9rem; }
+  .bar-cover{ width:2.5rem; height:2.5rem; object-fit:cover; flex:none; }
   .bar .now{ display:flex; flex-direction:column; min-width:0; line-height:1.3; font-size:.9rem; }
   .bar #barTitle{ font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .bar .clock{ color:var(--muted); font-size:.8rem; font-variant-numeric:tabular-nums; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -300,6 +308,7 @@
       <button class="ghost" id="songHome">All albums</button>
     </div>
     <div class="head-row">
+      <img class="album-cover" id="songCover" alt="" hidden>
       <div>
         <p class="meta" id="songMeta"></p>
         <h1 id="songTitle"></h1>
@@ -315,9 +324,9 @@
         <button class="micro-x" id="microX" aria-label="Close the close-up" title="Close (Esc)">×</button>
       </section>
     </div>
-    <div class="micro-head" id="microHead" hidden><h2 id="microTitle"></h2><button class="ghost" id="closeMicro">Hide close-up</button></div>
-    <p class="hint">Click to play from that spot. Double-click anywhere on the circle to pull out a 20-second close-up beside it that follows the song as it plays. <kbd>Space</kbd> plays or pauses, <kbd>←</kbd> <kbd>→</kbd> skip five seconds, <kbd>Esc</kbd> hides the close-up or goes back. Point at the ring to read the frequency there.</p>
-    <p class="hint" id="microHint" hidden>The close-up always shows the 20 seconds around the playhead, which sits at 6 o’clock while the song plays; the outlined slice on the whole song marks where it comes from. Click the whole song to jump anywhere and the close-up follows. Click inside the close-up to play from that exact moment.</p>
+    <div class="micro-head" id="microHead" hidden></div>
+    <p class="hint" id="songHint">Click to play · double-click for a 20-second close-up · point at the ring for its frequency · <kbd>Space</kbd> play/pause · <kbd>←</kbd> <kbd>→</kbd> ±5 s · <kbd>Esc</kbd> back</p>
+    <p class="hint" id="microHint" hidden><span id="microTitle">Close-up: 20 s around the playhead (at 6 o’clock), from the outlined slice</span> · click it to play from there · <kbd>Esc</kbd> or × closes it</p>
   </section>
 </main>
 
@@ -370,6 +379,7 @@
   <button class="play" id="play" aria-label="Play">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path id="icon" d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg>
   </button>
+  <img class="bar-cover" id="barCover" alt="" hidden>
   <div class="now"><span id="barTitle"></span><span class="clock"><span id="now">0:00</span> of <span id="total">0:00</span><span id="barWhere"></span></span></div>
 </div>
 
@@ -854,7 +864,7 @@
   // Time runs clockwise from 12 o'clock. Frequency runs outward: low notes on the inner edge
   // of the ring, high notes on the outer edge. The waveform circles inside the ring.
   const TAU = Math.PI * 2;
-  const ARC = 0.96;   // a whole song (or the longest album) spans 96% of the circle; the gap marks start and end
+  const ARC = 0.985;   // a song spans 98.5% of the circle; the thin gap marks where it starts and ends
   const angOf = f => -Math.PI/2 + f*TAU;
   function irisGeom(size, pad){
     const R = Math.max(10, size/2 - pad);
@@ -1213,7 +1223,8 @@
     document.querySelector('main').classList.toggle('fill', v === 'overview');
     document.querySelector('main').classList.toggle('compact', v === 'album' || v === 'song');
     document.body.classList.toggle('fill', v === 'overview');
-    $('footer').hidden = v === 'overview' || v === 'loading' || v === 'pick';
+    $('footer').hidden = true;   // its links live in the home page header
+    document.body.classList.toggle('lock', v === 'album' || v === 'song');
     updateBar();
   }
   function tapper(onSingle, onDouble){
@@ -1526,7 +1537,7 @@
     let best = { s:0, c:1, cw:0 };
     for (let c = 1; c <= n; c++){
       const rows = Math.ceil(n/c), cw = Math.floor(Math.min(520, (W - (c-1)*gx)/c));
-      if (cw < 96 || cw <= best.s) continue;
+      if (cw < 48 || cw <= best.s) continue;
       grid.style.gridTemplateColumns = 'repeat(' + c + ', ' + cw + 'px)';
       grid.style.setProperty('--tile', cw + 'px');
       let labs = 0;
@@ -1534,7 +1545,7 @@
       const s = Math.floor(Math.min(cw, (H - labs - (rows-1)*gy)/rows));
       if (s > best.s) best = { s, c, cw };
     }
-    if (best.s < 96){
+    if (best.s < (document.body.classList.contains('lock') && innerWidth >= 900 && innerHeight >= 560 ? 40 : 96)){
       grid.classList.remove('fit'); grid.style.gridTemplateColumns = grid.style.gap = grid.style.justifyContent = '';
       grid.style.removeProperty('--tile');
       return;   // very long albums on small screens keep the scrolling grid
@@ -1616,11 +1627,14 @@
     S.song = t; resetMicro(); S.hover = null;
     $('songTitle').textContent = t.title;
     $('songMeta').textContent = t.album.artist.name + ', ' + t.album.name + ', song ' + t.no + ' of ' + t.album.tracks.length + ', ' + fmt(t.dur);
+    const sc = $('songCover');
+    if (t.album.coverUrl){ sc.src = t.album.coverUrl; sc.hidden = false; } else sc.hidden = true;
     plot.setAttribute('aria-valuemax', Math.round(t.dur));
     $('songBands').innerHTML = bandLegendHtml(t.album);
     showView('song');
     window.scrollTo(0, 0);
     sizeSong();
+    setTimeout(() => { if (S.song === t) ensureDecoded(t).catch(() => {}); }, 120);
     plot.focus({ preventScroll:true });
   }
   function backToAlbum(){
@@ -1638,9 +1652,10 @@
     if (S.view !== 'song') return;
     const w = plot.clientWidth;
     const top = plot.getBoundingClientRect().top + window.scrollY;
-    const below = [...$('vSong').querySelectorAll(':scope > .hint:not(#microHint)')].reduce((h, el) => h + el.offsetHeight + 10, 0);
+    const hv = $('songHint'); if (!hv.hidden && hv.offsetHeight) S.hintH = hv.offsetHeight;
+    const below = (S.hintH || 22) + 12;   // one line of hint below the circle, whichever hint is showing
     const reserve = below + 24 + (document.body.classList.contains('has-bar') ? 64 : 0);   // hint text and player bar
-    const size = Math.round(Math.max(340, Math.min(w, window.innerHeight - top - reserve)));
+    const size = Math.round(Math.max(240, Math.min(w, window.innerHeight - top - reserve)));
     const dpr = window.devicePixelRatio || 1;
     cv.width = cv.height = Math.round(size*dpr); cv.style.width = cv.style.height = size + 'px';
     S.layout = { size, dpr, G: irisGeom(size, 34) };
@@ -1671,18 +1686,24 @@
   // Close the close-up at once, with no animation (leaving the song view)
   function resetMicro(){
     S.micro = null; S.microOpen = false; S.fly = null; S.openingMicro = false; S.closing = null; S.mhoverPt = null; S.mhoverR = null;
-    microEl.hidden = true; microHead.hidden = true; microHint.hidden = true; mcv.style.opacity = '';
+    microEl.hidden = true; microHead.hidden = true; microHint.hidden = true; $('songHint').hidden = false; mcv.style.opacity = '';
     clearTimeout(animT); stage.classList.remove('anim', 'split'); cv.style.transform = '';
     microEl.style.left = microEl.style.top = microEl.style.width = ''; microHead.style.paddingLeft = '';
   }
   // Frequency labels sit in the gap at 12 o'clock; time labels run around the outside
   function irisLabels(g, G, fmax, ticks, C){
-    g.fillStyle = C.muted; g.font = '10px ' + FONT; g.textAlign = 'right'; g.textBaseline = 'middle';
+    // The frequency scale sits against the 12 o'clock edge. The gap is now too thin to hold it, so
+    // each label carries a thin page-coloured outline to stay legible over the end of the song.
+    g.font = '500 9px ' + FONT; g.textAlign = 'right'; g.textBaseline = 'middle';
+    g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = C.bg;
     const lr = Math.log(fmax/FMIN);
     [[60,'60 Hz'],[250,'250'],[1000,'1k'],[4000,'4k'],[10000,'10k']].forEach(([f,lab]) => {
       if (f > fmax) return;
-      g.fillText(lab, G.cx - 5, G.cy - (G.R0 + (G.R1 - G.R0)*Math.log(f/FMIN)/lr));
+      const y = G.cy - (G.R0 + (G.R1 - G.R0)*Math.log(f/FMIN)/lr);
+      g.strokeText(lab, G.cx - 3, y);
+      g.fillStyle = C.muted; g.fillText(lab, G.cx - 3, y);
     });
+    g.font = '10px ' + FONT;
     g.textAlign = 'center';
     ticks.forEach(([f, lab]) => {
       radial(g, G, f, G.R1 + 2, G.R1 + 8, C.faint, 1);
@@ -1740,9 +1761,10 @@
   async function openMicro(e){
     const t = S.song, h = songHit(e); if (!h) return;
     if (S.closing) cancelFly();
-    if (!S.microOpen){ $('microTitle').textContent = 'Loading close-up…'; microHead.hidden = false; }
+    const MT = 'Close-up: 20 s around the playhead (at 6 o’clock), from the outlined slice';
+    if (!S.microOpen){ $('microTitle').textContent = 'Loading close-up…'; microHint.hidden = false; $('songHint').hidden = true; }
     let cur;
-    try { cur = await ensureDecoded(t); } catch (err){ $('microTitle').textContent = 'This song couldn’t be decoded for a close-up.'; microHead.hidden = false; return; }
+    try { cur = await ensureDecoded(t); } catch (err){ $('microTitle').textContent = 'This song couldn’t be decoded for a close-up.'; return; }
     if (S.song !== t || S.view !== 'song') return;
     if (S.openingMicro) return;   // a pull-out is already being prepared
     // The song exactly as it looks now, so the slice can leave it pixel for pixel
@@ -1771,15 +1793,15 @@
     S.openingMicro = true;
     try {
       await fillMicro(M, here() - WIN/2 - 0.5, here() + WIN/2 + MICRO_FLY/1000 + 2);
-      if (S.micro !== M || S.song !== t || S.view !== 'song') return;
+      if (S.micro !== M || S.song !== t || S.view !== 'song'){ if (!S.microOpen){ microHint.hidden = true; $('songHint').hidden = false; } return; }
       const c = Math.min(t.dur, here() + (playingNow() ? MICRO_FLY/1000 : 0));
       fillMicroNow(M, c - WIN/2 - 0.2, c + WIN/2 + 0.2);
       M.center = M.shown = c; M.frozen = true;
     } finally { S.openingMicro = false; }
     // The song slides left while the selected 20 seconds are pulled out of it and opened into
     // the close-up on the right
-    S.microOpen = true; microEl.hidden = false; microHead.hidden = false; microHint.hidden = false;
-    $('microTitle').textContent = 'Close-up: the 20 seconds around the playhead';
+    S.microOpen = true; microEl.hidden = false; microHint.hidden = false; $('songHint').hidden = true;
+    $('microTitle').textContent = MT;
     stageAnim(); applyStage(); sizeMicro();
     mcv.style.opacity = $('microX').style.opacity = 0;   // hidden until the pulled-out slice has opened over it
     drawSong();
@@ -1863,7 +1885,7 @@
       // the whole song exactly as it will look with the slice back in place, to land on
       drawSong(); var home = { img: copyCanvas(cv), G: S.layout.G };
     }
-    microEl.hidden = true; microHead.hidden = true; microHint.hidden = true;
+    microEl.hidden = true; microHead.hidden = true; microHint.hidden = true; $('songHint').hidden = false;
     stageAnim(); applyStage(); drawSong();
     if (!canFly){ S.micro = null; return; }
     const fs0 = ARC*(c - WIN/2)/t.dur, fs1 = ARC*(c + WIN/2)/t.dur;
@@ -1986,35 +2008,41 @@
     p.catch(() => { if (S.decoding && S.decoding.t === t) S.decoding = null; });
     return p;
   }
+  // Playback streams through an audio element, so a song starts as soon as its first moments
+  // arrive instead of after the whole file has been downloaded and decoded. (The full decode is
+  // still made, in the background, for the close-up.)
+  const audio = new Audio(); audio.preload = 'auto';
+  const urlOf = t => t.url || (t.url = srcUrl(t.src));
+  function setTime(at){ S.awaitSeek = true; try { audio.currentTime = at; } catch (e){} }
+  audio.addEventListener('seeked', () => { S.awaitSeek = false; });
+  audio.addEventListener('ended', () => {
+    const t = S.play; if (!t) return;
+    S.playing = false; S.offset = 0;
+    const next = t.album.tracks[t.idx + 1];
+    if (S.view !== 'song' && next && next.status === 'ready') playTrack(next, 0);
+    else { refreshPlaying(); drawAll(); }
+  });
   const curTime = () => {
     const t = S.play; if (!t) return 0;
-    return S.playing ? Math.min(t.dur || 0, S.ctx.currentTime - S.startedAt) : S.offset;
+    // until the jump has landed, report where we asked to be, so the line never flickers back
+    if (!S.playing || S.awaitSeek || audio.dataset.k !== t.key) return S.offset;
+    return Math.min(t.dur || 0, audio.currentTime);
   };
-  function stopSource(){ if (S.src){ S.src.onended = null; try { S.src.stop(); } catch(e){} S.src.disconnect(); S.src = null; } }
-  async function playTrack(t, at){
+  function playTrack(t, at){
     if (!t || t.status !== 'ready') return;
-    const ctx = audioCtx(); if (ctx.state === 'suspended') ctx.resume();
     const token = ++S.playToken, prev = S.play;
-    $('barTitle').textContent = 'Loading ' + t.title + '…'; $('bar').hidden = S.view === 'loading' || S.view === 'pick';
-    let cur;
-    try { cur = await ensureDecoded(t); } catch (e){ updateBar(); return; }
-    if (token !== S.playToken) return;
-    stopSource();
-    at = Math.min(Math.max(0, at), cur.buf.duration - 0.05);
-    const src = ctx.createBufferSource(); src.buffer = cur.buf; src.connect(ctx.destination);
-    src.onended = () => {
-      if (S.src !== src) return;
-      S.src = null; S.playing = false; S.offset = 0;
-      const next = t.album.tracks[t.idx + 1];
-      if (S.view !== 'song' && next && next.status === 'ready') playTrack(next, 0);
-      else { refreshPlaying(); drawAll(); }
-    };
-    src.start(0, at);
-    S.src = src; S.startedAt = ctx.currentTime - at; S.playing = true; S.play = t;
+    at = Math.min(Math.max(0, at || 0), Math.max(0, (t.dur || 0) - 0.05));
+    if (audio.dataset.k !== t.key){ audio.src = urlOf(t); audio.dataset.k = t.key; }
+    // the playhead moves to the clicked spot at once; the sound follows a moment later
+    S.play = t; S.playing = true; S.offset = at;
+    if (audio.readyState >= 1) setTime(at);
+    else { S.awaitSeek = true; audio.addEventListener('loadedmetadata', () => { if (token === S.playToken) setTime(S.offset); }, { once:true }); }
+    const p = audio.play();
+    if (p && p.catch) p.catch(e => { if (token === S.playToken && e.name !== 'AbortError'){ S.playing = false; refreshPlaying(); drawAll(); } });
     if (prev && prev !== t){ drawTile(prev); if (prev.album !== t.album) drawCell(prev.album); }
-    refreshPlaying(); loop();
+    refreshPlaying(); drawAll(); loop();
   }
-  function pause(){ S.offset = curTime(); stopSource(); S.playing = false; refreshPlaying(); drawAll(); }
+  function pause(){ S.offset = curTime(); S.playing = false; audio.pause(); refreshPlaying(); drawAll(); }
   function toggle(){
     if (S.view === 'song' && S.play !== S.song) return playTrack(S.song, 0);
     if (!S.play){
@@ -2026,7 +2054,7 @@
   function seek(d){
     const t = S.play; if (!t) return;
     const to = Math.min(Math.max(0, curTime() + d), t.dur);
-    if (S.playing) playTrack(t, to); else { S.offset = to; drawAll(); }
+    if (S.playing) playTrack(t, to); else { S.offset = to; if (audio.dataset.k === t.key) setTime(to); drawAll(); }
   }
   function refreshPlaying(){
     if (S.album) S.album.tracks.forEach(t => t.li && t.li.classList.toggle('playing', t === S.play));
@@ -2042,6 +2070,8 @@
     $('now').textContent = fmt(curTime());
     $('total').textContent = fmt(t.dur);
     $('barWhere').textContent = ', ' + t.album.artist.name + ', ' + t.album.name;
+    const bc = $('barCover');
+    if (t.album.coverUrl){ if (bc.getAttribute('src') !== t.album.coverUrl) bc.src = t.album.coverUrl; bc.hidden = false; } else bc.hidden = true;
     icon.setAttribute('d', S.playing ? 'M6 4.5h4v15H6zM14 4.5h4v15h-4z' : 'M7 4.5v15l13-7.5z');
     $('play').setAttribute('aria-label', S.playing ? 'Pause' : 'Play');
   }
@@ -2074,7 +2104,6 @@
   window.addEventListener('hashchange', () => { if (S.artists.length) focusArtist(artistFromHash(), true); });
   $('songBack').addEventListener('click', backToAlbum);
   $('songHome').addEventListener('click', () => { resetMicro(); backToOverview(); });
-  $('closeMicro').addEventListener('click', closeMicro);
   $('microX').addEventListener('click', closeMicro);
   const refs = $('refs');
   document.querySelectorAll('.refs-open').forEach(b => b.addEventListener('click', () => refs.showModal()));
