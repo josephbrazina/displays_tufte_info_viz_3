@@ -975,7 +975,9 @@
       const a = ringOf(sel.rect, sel.G), b = ringOf(cv.getBoundingClientRect(), S.layout.G);
       const cf = p < 0.78 ? 0 : (p - 0.78)/0.22;   // hand over to the live drawing at the end
       cv.style.opacity = cf;
-      drawSnap(g, sel.img, sel.G, lerp(a.x, b.x, e), lerp(a.y, b.y, e), lerp(a.R, b.R, e), 1 - cf);
+      // the song's arc (on the album's shared time scale) opens out into the full song circle as it travels
+      const arc = songArc(t);
+      drawFan(g, sel.img, sel.G, lerp(a.x, b.x, e), lerp(a.y, b.y, e), lerp(a.R, b.R, e), 0, arc, 0, lerp(arc, ARC, e), 72, 1 - cf);
     }, () => { cv.style.opacity = ''; });
   }
   // Song → album: the song slides back into its place in the grid while the others fade back in
@@ -987,7 +989,9 @@
       const e = ease(p), a = ringOf(from.rect, from.G), b = ringOf(t.cv.getBoundingClientRect(), t.L.G);
       const cf = p < 0.78 ? 0 : (p - 0.78)/0.22;
       t.cv.style.opacity = cf;
-      drawSnap(g, from.img, from.G, lerp(a.x, b.x, e), lerp(a.y, b.y, e), lerp(a.R, b.R, e), 1 - cf);
+      // and folds back to its arc on the album's time scale as it returns to the grid
+      const arc = songArc(t);
+      drawFan(g, from.img, from.G, lerp(a.x, b.x, e), lerp(a.y, b.y, e), lerp(a.R, b.R, e), 0, ARC, 0, lerp(ARC, arc, e), 72, 1 - cf);
     }, () => { t.cv.style.opacity = ''; });
   }
 
