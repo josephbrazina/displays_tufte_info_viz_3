@@ -123,8 +123,21 @@
     main.fill .matrix{ flex:1; min-height:0; display:grid; grid-template-rows:repeat(var(--rows, 5), minmax(0, 1fr)); }
     main.fill .artist-row{ min-height:0; }
     main.fill .strip{ width:auto; height:100%; aspect-ratio:1 / 1; min-height:60px; max-width:58%; }
-    main.fill .matrix:not(.focus) .cell{ container-type:size; }
-    main.fill .matrix:not(.focus) .cell-head img{ width:clamp(52px, 50cqh, 120px); height:clamp(52px, 50cqh, 120px); }
+    /* Every artist a column, their albums stacked top to bottom: three tall rows instead of five
+       short ones, so each circle gets far more height (the cover and name sit in a line beneath) */
+    main.fill .matrix:not(.focus){ grid-template-rows:minmax(0, 1fr); grid-template-columns:repeat(var(--cols, 5), minmax(0, 1fr)); column-gap:0; }
+    main.fill .matrix:not(.focus) .artist-row{ grid-template-columns:minmax(0, 1fr); grid-template-rows:auto repeat(var(--albums, 3), minmax(0, 1fr)); gap:.35rem 0; padding:.3rem .9rem 0; border-top:0; border-left:1px solid var(--line); }
+    main.fill .matrix:not(.focus) .artist-row:first-child{ border-left:0; padding-left:0; }
+    main.fill .matrix:not(.focus) .artist-row:last-child{ padding-right:0; }
+    main.fill .matrix:not(.focus) .artist-row h2{ display:flex; align-items:baseline; gap:.5rem; border-bottom:1px solid var(--line); padding-bottom:.3rem; }
+    main.fill .matrix:not(.focus) .artist-row h2 .count{ display:inline; margin:0; }
+    main.fill .matrix:not(.focus) .cell{ container-type:size; flex-direction:column; align-items:center; justify-content:center; gap:.3rem; }
+    main.fill .matrix:not(.focus) .strip{ flex:none; aspect-ratio:auto; max-width:none; min-height:0; width:min(100cqw, 100cqh - 2.7rem); height:min(100cqw, 100cqh - 2.7rem); }
+    main.fill .matrix:not(.focus) .cell-head{ flex:none; flex-direction:row; align-items:center; justify-content:center; gap:.5rem; width:100%; }
+    main.fill .matrix:not(.focus) .cell-head img{ width:2.3rem; height:2.3rem; }
+    main.fill .matrix:not(.focus) .cell-head .t{ flex:0 1 auto; }
+    main.fill .matrix:not(.focus) .cell-head .t .open{ -webkit-line-clamp:1; font-size:.88rem; }
+    main.fill .matrix:not(.focus) .cell-head .sub{ font-size:.74rem; margin-top:0; }
     body.fill{ padding-bottom:0; overflow:hidden; }
   }
   @media (min-width: 900px) and (min-height: 560px){
@@ -209,6 +222,36 @@
   .stage.split .micro{ position:absolute; margin:0; }
   #microPlot{ margin:0; }
   #vSong > .hint{ max-width:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:.5rem; }
+  /* Album view, when it gives the songs bigger circles: details in a slim column on the left */
+  #vAlbum.side{ display:grid; grid-template-columns:minmax(10.5rem, 13rem) minmax(0, 1fr); grid-template-rows:repeat(3, auto) 1fr; column-gap:1.25rem; align-items:start; }
+  #vAlbum.side > *{ grid-column:1; }
+  #vAlbum.side > .grid{ grid-column:2; grid-row:1 / span 4; margin-top:0; }
+  #vAlbum.side .crumbs{ flex-direction:column; align-items:flex-start; gap:.3rem; margin-bottom:1rem; }
+  #vAlbum.side .cmp-open{ margin-left:0; }
+  #vAlbum.side .head-row{ flex-direction:column; align-items:flex-start; flex-wrap:nowrap; gap:.8rem; }
+  #vAlbum.side .head-row > div:not(.key){ max-width:none; flex:none; }
+  #vAlbum.side .key{ margin:0; padding:.7rem 0 0; border-left:0; border-top:1px solid var(--line); flex:none; }
+  #vAlbum.side .album-cover{ width:100%; max-width:9rem; height:auto; }
+  #vAlbum.side h1{ font-size:clamp(1.25rem, 1.7vw, 1.9rem); }
+  #vAlbum.side .meta{ font-size:.82rem; }
+  #vAlbum.side .legend{ font-size:.75rem; }
+  #vAlbum.side .key .hint{ font-size:.78rem; }
+  /* Wide windows: the song's title, cover, legend and hints stand in a slim column on the left,
+     so the song (and its close-up) get the window's full height */
+  #vSong.side{ display:grid; grid-template-columns:minmax(10.5rem, 13rem) minmax(0, 1fr); grid-template-rows:repeat(7, auto) 1fr; column-gap:1.25rem; align-items:start; }
+  #vSong.side > *{ grid-column:1; }
+  #vSong.side > .stage{ grid-column:2; grid-row:1 / span 8; }
+  #vSong.side .head-row{ flex-direction:column; align-items:flex-start; flex-wrap:nowrap; gap:.8rem; }
+  #vSong.side .head-row > div:not(.key){ max-width:none; flex:none; }
+  #vSong.side .key{ margin:0; padding:.7rem 0 0; border-left:0; border-top:1px solid var(--line); flex:none; }
+  #vSong.side .album-cover{ width:100%; max-width:9rem; height:auto; }
+  #vSong.side h1{ font-size:clamp(1.25rem, 1.7vw, 1.9rem); }
+  #vSong.side .meta{ font-size:.82rem; }
+  #vSong.side .legend{ font-size:.75rem; }
+  #vSong.side > .hint{ font-size:.78rem; }
+  #vSong.side > .hint{ white-space:normal; overflow:visible; margin-top:.9rem; }
+  #vSong.side .crumbs{ margin-bottom:1rem; }
+  #vSong.side .micro-head{ padding-left:0 !important; }
   .micro-head{ display:flex; align-items:baseline; gap:1.25rem; flex-wrap:wrap; margin-top:.4rem; }
   .micro-head h2{ font-size:1rem; font-weight:500; margin:0; font-variant-numeric:tabular-nums; }
   #fly{ position:fixed; left:0; top:0; width:100vw; height:100vh; pointer-events:none; z-index:4; }
@@ -1926,6 +1969,8 @@
     const f = S.focus;
     $('matrix').classList.toggle('focus', !!f);
     $('matrix').style.setProperty('--rows', f ? 1 : S.artists.length);
+    $('matrix').style.setProperty('--cols', S.artists.length);
+    $('matrix').style.setProperty('--albums', Math.max(1, ...S.artists.map(a => a.albums.length)));
     S.artists.forEach(ar => {
       if (ar.row) ar.row.classList.toggle('on', ar === f);
       if (ar.nameBtn) ar.nameBtn.title = ar === f ? 'Show every artist' : 'Show only ' + ar.name;
@@ -2186,7 +2231,7 @@
   }
   // Choose the number of columns that gives the largest circles while every song fits on screen
   // without scrolling. Very long albums on small screens fall back to the scrolling grid.
-  function fitGrid(){
+  function fitGridOnce(){
     const grid = $('grid'), n = S.album.tracks.length;
     const W = grid.clientWidth, top = grid.getBoundingClientRect().top + window.scrollY;
     const H = window.innerHeight - top - 64 - 12;   // leave room for the player bar
@@ -2210,13 +2255,23 @@
     if (best.s < (document.body.classList.contains('lock') && innerWidth >= 900 && innerHeight >= 560 ? 40 : 96)){
       grid.classList.remove('fit'); grid.style.gridTemplateColumns = grid.style.gap = grid.style.justifyContent = grid.style.height = grid.style.alignContent = '';
       grid.style.removeProperty('--tile');
-      return;   // very long albums on small screens keep the scrolling grid
+      return 0;   // very long albums on small screens keep the scrolling grid
     }
     grid.style.gridTemplateColumns = 'repeat(' + best.c + ', ' + best.cw + 'px)';
     grid.style.setProperty('--tile', best.s + 'px');
     // When the width is what limits the circles, height is left over: share it out between the
     // rows (and above and below them) instead of leaving a blank band at the bottom
     grid.style.height = Math.max(0, H) + 'px'; grid.style.alignContent = 'space-evenly';
+    return best.s;
+  }
+  // Lay the album out with its details on top and, on wide windows, in a side column too, and keep
+  // whichever gives the songs bigger circles (a short album then fills the height in two rows)
+  function fitGrid(){
+    const v = $('vAlbum'), wide = window.innerWidth >= 1100 && window.innerWidth/window.innerHeight >= 1.3 && window.innerHeight >= 560;
+    v.classList.remove('side'); const top = fitGridOnce();
+    if (!wide) return;
+    v.classList.add('side'); const side = fitGridOnce();
+    if (side <= top*1.02){ v.classList.remove('side'); fitGridOnce(); }
   }
   function sizeTiles(){
     if (S.view !== 'album' || !S.album) return;
@@ -2314,10 +2369,13 @@
   }
   function sizeSong(){
     if (S.view !== 'song') return;
+    // a wide window puts the song's details in a side column, giving the circles the full height
+    const side = window.innerWidth >= 1100 && window.innerWidth/window.innerHeight >= 1.3 && window.innerHeight >= 560;
+    $('vSong').classList.toggle('side', side);
     const w = plot.clientWidth;
     const top = plot.getBoundingClientRect().top + window.scrollY;
     const hv = $('songHint'); if (!hv.hidden && hv.offsetHeight) S.hintH = hv.offsetHeight;
-    const below = (S.hintH || 22) + 12;   // one line of hint below the circle, whichever hint is showing
+    const below = side ? 0 : (S.hintH || 22) + 12;   // one line of hint below the circle (none when the hints are in the side column)
     const reserve = below + 24 + (document.body.classList.contains('has-bar') ? 64 : 0);   // hint text and player bar
     const size = Math.round(Math.max(240, Math.min(w, window.innerHeight - top - reserve)));
     const dpr = window.devicePixelRatio || 1;
@@ -2329,7 +2387,7 @@
   }
   // With a close-up open, the whole song slides left (and shrinks only if both can't fit) and the
   // close-up takes the right-hand side at the same size. On narrow screens the close-up sits below.
-  const GAP = 48;
+  const GAP = 20;   // between the song and its close-up (each keeps its own label margin)
   function stageLayout(){
     const W = stage.clientWidth, S0 = S.layout.size, s = Math.floor(Math.min(S0, (W - GAP)/2));
     if (s < 280) return { split:false, size: Math.round(Math.max(300, Math.min(W, window.innerHeight*0.72))) };
