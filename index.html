@@ -116,7 +116,7 @@
   /* On a full-size screen the whole matrix fits without scrolling */
   @media (min-width: 900px) and (min-height: 560px){
     main.fill{ height:100vh; height:100dvh; display:flex; flex-direction:column; padding:.75rem clamp(1.5rem, 2.5vw, 3rem) .5rem; }
-    body.has-bar main.fill{ padding-bottom:4.1rem; }
+    main.fill{ padding-bottom:4.1rem !important; }   /* room for the player bar is kept from the start, so nothing shrinks when a song begins */
     main.fill #vOverview{ flex:1; min-height:0; display:flex; flex-direction:column; }
     main.fill .status:empty{ display:none; }
     main.fill .status{ margin:.4rem 0 0; min-height:0; }
@@ -132,11 +132,11 @@
     main.fill .matrix:not(.focus) .artist-row h2{ display:flex; align-items:baseline; gap:.5rem; border-bottom:1px solid var(--line); padding-bottom:.3rem; }
     main.fill .matrix:not(.focus) .artist-row h2 .count{ display:inline; margin:0; }
     main.fill .matrix:not(.focus) .cell{ container-type:size; flex-direction:column; align-items:center; justify-content:center; gap:.3rem; }
-    main.fill .matrix:not(.focus) .strip{ flex:none; aspect-ratio:auto; max-width:none; min-height:0; width:min(100cqw, 100cqh - 2.7rem); height:min(100cqw, 100cqh - 2.7rem); }
+    main.fill .matrix:not(.focus) .strip{ flex:none; aspect-ratio:auto; max-width:none; min-height:0; width:min(100cqw, 100cqh - 4.4rem); height:min(100cqw, 100cqh - 4.4rem); }   /* room under it for a name up to three lines long */
     main.fill .matrix:not(.focus) .cell-head{ flex:none; flex-direction:row; align-items:center; justify-content:center; gap:.5rem; width:100%; }
     main.fill .matrix:not(.focus) .cell-head img{ width:2.3rem; height:2.3rem; }
     main.fill .matrix:not(.focus) .cell-head .t{ flex:0 1 auto; }
-    main.fill .matrix:not(.focus) .cell-head .t .open{ -webkit-line-clamp:1; font-size:.88rem; }
+    main.fill .matrix:not(.focus) .cell-head .t .open{ -webkit-line-clamp:3; font-size:.88rem; line-height:1.2; }   /* long names wrap rather than being cut off */
     main.fill .matrix:not(.focus) .cell-head .sub{ font-size:.74rem; margin-top:0; }
     body.fill{ padding-bottom:0; overflow:hidden; }
   }
@@ -247,6 +247,10 @@
   #vSong.side .album-cover{ width:100%; max-width:9rem; height:auto; }
   #vSong.side h1{ font-size:clamp(1.25rem, 1.7vw, 1.9rem); }
   #vSong.side .meta{ font-size:.82rem; }
+  .sm-part[data-sep]::before{ content:attr(data-sep); }
+  #vSong.side .sm-part{ display:block; }
+  #vSong.side .sm-part[data-sep]::before{ content:none; }
+  #vSong.side .sm-part + .sm-part{ white-space:nowrap; margin-top:.15rem; }
   #vSong.side .legend{ font-size:.75rem; }
   #vSong.side > .hint{ font-size:.78rem; }
   #vSong.side > .hint{ white-space:normal; overflow:visible; margin-top:.9rem; }
@@ -274,7 +278,7 @@
   .lightbox{ border:0; padding:0; margin:auto; background:transparent; max-width:none; max-height:none; overflow:visible; cursor:zoom-out; }
   .lightbox:focus, .lightbox:focus-visible{ outline:none; }
   /* Comparing every song's oscillogram */
-  .cmp-open{ margin-left:auto; color:var(--ink); text-decoration:underline; text-underline-offset:2px; }
+  .cmp-open{ text-align:left; color:var(--ink); text-decoration:underline; text-underline-offset:2px; }
   .cmpbox{ border:0; padding:1.1rem 1.4rem 1.2rem; margin:auto; width:min(1240px, 94vw); max-width:none; max-height:92vh; background:var(--bg); color:var(--ink); border-radius:2px; box-shadow:0 18px 60px rgba(0,0,0,.35); overflow:hidden; display:none; flex-direction:column; }
   .cmpbox[open]{ display:flex; animation:cmpIn .22s ease both; }
   @keyframes cmpIn{ from{ opacity:0; transform:scale(.97); } }
@@ -2268,10 +2272,9 @@
   // whichever gives the songs bigger circles (a short album then fills the height in two rows)
   function fitGrid(){
     const v = $('vAlbum'), wide = window.innerWidth >= 1100 && window.innerWidth/window.innerHeight >= 1.3 && window.innerHeight >= 560;
-    v.classList.remove('side'); const top = fitGridOnce();
-    if (!wide) return;
-    v.classList.add('side'); const side = fitGridOnce();
-    if (side <= top*1.02){ v.classList.remove('side'); fitGridOnce(); }
+    v.classList.remove('side');
+    if (!wide){ fitGridOnce(); return; }
+    v.classList.add('side'); fitGridOnce();   // wide windows: always the side column, like the song view
   }
   function sizeTiles(){
     if (S.view !== 'album' || !S.album) return;
@@ -2345,7 +2348,11 @@
     if (S.song && S.song !== t) S.song.sbase = null;
     S.song = t; resetMicro(); S.hover = null;
     $('songTitle').textContent = t.title;
-    $('songMeta').textContent = t.album.artist.name + ', ' + t.album.name + ', song ' + t.no + ' of ' + t.album.tracks.length + ', ' + fmt(t.dur);
+    // in pieces, so the side column can give "song 2 of 10" a line of its own
+    const sm = $('songMeta'); sm.textContent = '';
+    [t.album.artist.name + ', ' + t.album.name, 'song ' + t.no + ' of ' + t.album.tracks.length + ', ' + fmt(t.dur)].forEach((txt, i) => {
+      const sp = document.createElement('span'); sp.className = 'sm-part'; sp.textContent = txt; if (i) sp.dataset.sep = ', '; sm.appendChild(sp);
+    });
     const sc = $('songCover');
     if (t.album.coverUrl){ sc.src = t.album.coverUrl; sc.hidden = false; } else sc.hidden = true;
     plot.setAttribute('aria-valuemax', Math.round(t.dur));
@@ -2376,7 +2383,7 @@
     const top = plot.getBoundingClientRect().top + window.scrollY;
     const hv = $('songHint'); if (!hv.hidden && hv.offsetHeight) S.hintH = hv.offsetHeight;
     const below = side ? 0 : (S.hintH || 22) + 12;   // one line of hint below the circle (none when the hints are in the side column)
-    const reserve = below + 24 + (document.body.classList.contains('has-bar') ? 64 : 0);   // hint text and player bar
+    const reserve = below + 24 + 64;   // hint text and the player bar (always reserved, so the song never jumps in size)
     const size = Math.round(Math.max(240, Math.min(w, window.innerHeight - top - reserve)));
     const dpr = window.devicePixelRatio || 1;
     cv.width = cv.height = Math.round(size*dpr); cv.style.width = cv.style.height = size + 'px';
