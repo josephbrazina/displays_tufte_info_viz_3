@@ -620,10 +620,43 @@
     const m = 1;   // step inside the picture's edge
     return [x0 + m, y0 + m, w - 2*m, h - 2*m].map(v => v / size);
   }
+  // The colours that pop out of a cover, for the oscilloscope's wave. Judged against the cover's
+  // other colours rather than its whole area, so a small rainbow on a black cover counts, while a
+  // small accent beside a big colour does not. Softer tones (olive greens, dusty pinks) are allowed.
+  function popColors(img, box){
+    const size = 112, c = document.createElement('canvas'); c.width = c.height = size;
+    const g = c.getContext('2d'), W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
+    if (box) g.drawImage(img, box[0]*W, box[1]*H, box[2]*W, box[3]*H, 0, 0, size, size); else g.drawImage(img, 0, 0, size, size);
+    const d = g.getImageData(0, 0, size, size).data, B = 24, bins = Array.from({ length: B }, () => []);
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4){
+      const p = [d[i], d[i+1], d[i+2]], h = rgbToHsv(p);
+      // deep tinted darks (a night sky) count too, as long as they are clearly coloured, not grey or black
+      if ((h[1] > 0.22 && h[2] > 0.22) || (h[1] > 0.38 && h[2] > 0.1)){ bins[Math.floor(h[0]*B) % B].push([p, h]); n++; }
+    }
+    if (n < size*size*0.004) return [];   // essentially colourless
+    const score = bins.map(b => b.reduce((s, [, h]) => s + h[1]*Math.min(1, 0.35 + h[2]), 0));   // dark colours count, a little less than bright ones
+    const near = b => [b, (b+1) % B, (b-1+B) % B];
+    const weight = b => score[b] + 0.6*(score[(b+1) % B] + score[(b-1+B) % B]);
+    const share = b => near(b).reduce((s, k) => s + bins[k].length, 0)/n;
+    const order = [...Array(B).keys()].sort((a, b) => weight(b) - weight(a)), picks = [];
+    for (const b of order){
+      if (picks.length >= 5 || !bins[b].length) continue;
+      if (picks.every(p => Math.min((b-p+B) % B, (p-b+B) % B)*(360/B) >= 40)) picks.push(b);
+    }
+    const w0 = weight(picks[0]);
+    return picks.filter((b, i) => i === 0 || (weight(b) >= w0*0.12 && share(b) >= 0.07)).map(b => {
+      const px = near(b).flatMap(k => bins[k]).filter(([, h]) => h[1] > 0.3); const use = px.length ? px : bins[b];
+      const mean = [0,1,2].map(k => use.reduce((s, [p]) => s + p[k], 0)/use.length);
+      const [h, s2, v] = rgbToHsv(mean);
+      return hsvToRgb([h, Math.min(1, s2*1.25), Math.min(1, v*1.08)]).map(Math.round);
+    });
+  }
   function extractPalette(img){
     const size = 64, cnv = document.createElement('canvas'); cnv.width = size; cnv.height = size;
     const g = cnv.getContext('2d'); g.drawImage(img, 0, 0, size, size);
     const box = pictureBox(g, size);
+    try { extractPalette.pop2 = popColors(img, box); } catch (e){ extractPalette.pop2 = null; }
     if (box){
       const W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
       g.clearRect(0, 0, size, size);
@@ -827,7 +860,7 @@
     al.thumb.src = url; al.thumb.hidden = false;
     const img = new Image();
     img.onload = () => {
-      try { al.stops = extractPalette(img); al.coverHues = extractPalette.hues || []; al.popHues = extractPalette.pop || []; al.lut = buildLut(al.stops); } catch (e){}
+      try { al.stops = extractPalette(img); al.coverHues = extractPalette.hues || []; al.popHues = extractPalette.pop2 || extractPalette.pop || []; al.lut = buildLut(al.stops); } catch (e){}
       al.tracks.forEach(t => { t.base = null; t.sbase = null; });
       al.base = null;
       drawAll();
@@ -1011,8 +1044,9 @@
     const bg = rgb(cmapWith(st, 0)), tr = rgb(cmapWith(st, 0.72)), core = rgb(cmapWith(st, 0.92)), acc = rgb(cmapWith(st, 0.55));
     // The wave itself is shaded by level through the cover's main colours (up to three), darkest
     // nearest the centre line and lightest at the biggest swings, as the ring is lighter where louder
-    const legible = c => { const o = toOk(c), ch = Math.hypot(o[1], o[2]), k = ch > 0.32 ? 0.32/ch : 1; return rgb(fromOk([Math.max(0.6, o[0]), o[1]*k, o[2]*k])); };
-    let hues = (al && al.popHues || []).filter(c => Math.hypot(toOk(c)[1], toOk(c)[2]) > 0.04).slice(0, 3).map(legible);
+    // brightened to read on the dark screen, keeping (or restoring) the colour's strength so a deep navy becomes a clear blue, not a grey-lilac
+    const legible = c => { const o = toOk(c), ch = Math.hypot(o[1], o[2]) || 1e-6, k = ch > 0.32 ? 0.32/ch : ch < 0.17 ? 0.17/ch : 1; return rgb(fromOk([Math.max(0.6, o[0]), o[1]*k, o[2]*k])); };
+    let hues = (al && al.popHues || []).filter(c => Math.hypot(toOk(c)[1], toOk(c)[2]) > 0.04).slice(0, 5).map(legible);
     hues.sort((a, b) => toOk(a)[0] - toOk(b)[0]);
     if (hues.length === 1){
       // one colour stands out (808s' red, Apollo XXI's orange): the wave in shades of that colour alone
