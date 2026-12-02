@@ -246,6 +246,10 @@
   .sb-hint{ color:rgba(241,239,233,.65); }
   /* time bar, in the wave's own colour */
   .sb-seek{ display:flex; align-items:center; gap:.7rem; width:min(560px, 70vw); font-size:.75rem; font-variant-numeric:tabular-nums; color:var(--sb-tr, #f1efe9); }
+  .sb-play{ flex:none; width:2rem; height:2rem; border-radius:50%; border:0; cursor:pointer; display:grid; place-items:center; background:var(--sb-tr, #f1efe9); color:#111; box-shadow:0 0 10px var(--sb-tr, transparent); }
+  .sb-play svg{ width:.8rem; height:.8rem; }
+  .sb-play:hover{ filter:brightness(1.12); }
+  .sb-play:focus-visible{ outline:2px solid #f1efe9; outline-offset:3px; }
   .sb-track{ position:relative; flex:1; height:16px; cursor:pointer; touch-action:none; }
   .sb-track::before{ content:""; position:absolute; left:0; right:0; top:7px; height:2px; background:var(--sb-tr, #f1efe9); opacity:.28; border-radius:1px; }
   .sb-fill{ position:absolute; left:0; top:7px; height:2px; width:0; background:var(--sb-tr, #f1efe9); border-radius:1px; }
@@ -379,7 +383,7 @@
   <h3>The ring</h3>
   <p class="howto-p">Low frequencies sit on the inner edge of the ring and high frequencies on the outer edge. Every album shares one loudness scale: lighter color means louder sound. Each album takes its hues from its own cover.</p>
   <h3>The oscilloscope inside</h3>
-  <p class="howto-p">The green screen in the middle works like an oscilloscope. While a song plays, its screen shows the live waveform: just the last 30 milliseconds of sound, redrawn continuously and held when paused. The 20-second close-up's screen zooms in further, to the last 10 milliseconds. Like the ring, each album's screen takes its colours from its cover. Click a live screen to open it large, where you can change how much time it spans and how far it is amplified. Circles that are not playing show loudness over their whole length instead, left to right, with the peaks in darker green and the average level as a pale core.</p>
+  <p class="howto-p">The green screen in the middle works like an oscilloscope. While a song plays, its screen shows the live waveform: just the last 30 milliseconds of sound, redrawn continuously and held when paused. The 20-second close-up's screen zooms in further, to the last 10 milliseconds. Each album's screen takes its colours straight from its cover: the trace in the cover's most vivid colour, the pale centre line in its second. Click a live screen to open it large, where you can change how much time it spans and how far it is amplified. Circles that are not playing show loudness over their whole length instead, left to right, with the peaks in darker green and the average level as a pale core.</p>
   <h3>Using it</h3>
   <p class="howto-p">Albums load when you ask for them. Click a circle to play from that spot; double-click it or click the album’s name to open it. Click an artist’s name (or press <kbd>1</kbd>–<kbd>5</kbd>) to see just their albums, larger; <kbd>0</kbd> or <kbd>Esc</kbd> shows everyone again.</p>
 </dialog>
@@ -414,10 +418,10 @@
 <dialog class="scopebox" id="scopeBox" aria-labelledby="sbTitle">
   <div class="sb-disc" id="sbDisc"><canvas id="sbcv"></canvas></div>
   <div class="sb-cap" id="sbCap">
-    <div class="sb-seek" id="sbSeek"><span id="sbNow">0:00</span><div class="sb-track" id="sbTrack" role="slider" tabindex="0" aria-label="Position in the song"><div class="sb-fill" id="sbFill"></div><div class="sb-knob" id="sbKnob"></div></div><span id="sbDur">0:00</span></div>
+    <div class="sb-seek" id="sbSeek"><button class="sb-play" id="sbPlay" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="sbIcon" d="M6 4.5h4v15H6zM14 4.5h4v15h-4z" fill="currentColor"/></svg></button><span id="sbNow">0:00</span><div class="sb-track" id="sbTrack" role="slider" tabindex="0" aria-label="Position in the song"><div class="sb-fill" id="sbFill"></div><div class="sb-knob" id="sbKnob"></div></div><span id="sbDur">0:00</span></div>
     <span id="sbTitle"></span>
     <span class="sb-ctrl"><span class="sb-lab">Time across</span><span id="sbTime"></span><span class="sb-lab">Amplitude</span><span id="sbGain"></span></span>
-    <span class="sb-hint">Drag the bar to move through the song · <kbd>Space</kbd> plays or pauses · <kbd>←</kbd> <kbd>→</kbd> ±5 s · <kbd>Esc</kbd> or a click outside closes</span>
+    <span class="sb-hint">Play or pause, or drag the bar to move through the song · <kbd>Space</kbd> plays or pauses · <kbd>←</kbd> <kbd>→</kbd> ±5 s · <kbd>Esc</kbd> or a click outside closes</span>
   </div>
 </dialog>
 <div id="tip" hidden></div>
@@ -654,10 +658,12 @@
         return hsvToRgb([h, Math.min(1, s*boost), Math.min(1, v*1.05)]);
       });
     }
+    extractPalette.hues = [];
     if (!cols.length){
       // A mostly colorless cover: use its middle and light tones
       cols = [byLum[Math.floor(px.length*0.5)], byLum[Math.floor(px.length*0.85)]];
     }
+    extractPalette.hues = cols.map(c => c.map(Math.round));   // the cover's own colours, most vivid first
     cols.sort((a,b) => lum(a) - lum(b));
     const top = cols[cols.length-1];
     return relight([dark, ...cols, top.map(v => v + (255-v)*0.55)]).map((c, i, arr) => [i/(arr.length-1), c.map(Math.round)]);
@@ -814,7 +820,7 @@
     al.thumb.src = url; al.thumb.hidden = false;
     const img = new Image();
     img.onload = () => {
-      try { al.stops = extractPalette(img); al.lut = buildLut(al.stops); } catch (e){}
+      try { al.stops = extractPalette(img); al.coverHues = extractPalette.hues || []; al.lut = buildLut(al.stops); } catch (e){}
       al.tracks.forEach(t => { t.base = null; t.sbase = null; });
       al.base = null;
       drawAll();
@@ -985,11 +991,30 @@
   const SCOPE_BG = '#06100a', SCOPE_GRID = 'rgba(80,230,130,.12)', SCOPE_TRACE = '#36e07a', SCOPE_CORE = '#c4ffd8';
   // Each album's scope takes its colours from the cover, like its ring: the darkest tone for the
   // screen, a bright tone for the trace and the lightest for its core
+  // The scope's colours come from the cover itself: the trace in its most vivid colour, the pale
+  // core line in its second colour, on a near-black screen tinted with its darkest tone. Colours
+  // are brightened until they read clearly on black, very harsh ones are softened, and a colour
+  // too close to the ring's own is swapped for the cover's next one. Near-grey covers fall back to
+  // their lightest tone.
   function scopeColors(al){
     if (al && al.sc && al.scStops === al.stops) return al.sc;
     const st = al ? al.stops : DEFAULT_STOPS, rgb = c => c.map(Math.round);
-    const bg = rgb(cmapWith(st, 0.02)).map(v => Math.round(v*0.55)), tr = rgb(cmapWith(st, 0.78)), core = rgb(cmapWith(st, 1));
-    const sc = { bg: 'rgb(' + bg + ')', trace: 'rgb(' + tr + ')', core: 'rgb(' + core + ')', grid: 'rgba(' + tr + ',.14)', label: 'rgba(' + tr + ',.7)' };
+    const fit = (c, L, cmax) => { const o = toOk(c), ch = Math.hypot(o[1], o[2]), k = ch > cmax ? cmax/ch : 1; return rgb(fromOk([Math.max(L, o[0]), o[1]*k, o[2]*k])); };
+    const okDist = (x, y) => { const a = toOk(x), b2 = toOk(y); return Math.hypot(a[0]-b2[0], a[1]-b2[1], a[2]-b2[2]); };
+    const dark = toOk(cmapWith(st, 0)), bg = rgb(fromOk([0.13, dark[1]*0.5, dark[2]*0.5]));
+    let tr, core;
+    const hues = al && al.coverHues ? al.coverHues.filter(c => Math.hypot(toOk(c)[1], toOk(c)[2]) > 0.04) : [];
+    if (hues.length){
+      const ring = cmapWith(st, 0.78);
+      const cand = hues.map(c => fit(c, 0.74, 0.19));
+      tr = cand.find(c => okDist(c, ring) > 0.09) || cand[0];
+      const other = cand.find(c => c !== tr);
+      const o = toOk(other || tr);
+      core = rgb(fromOk([0.9, o[1]*(other ? 0.75 : 0.45), o[2]*(other ? 0.75 : 0.45)]));
+    } else {
+      tr = fit(cmapWith(st, 1), 0.82, 0.12); core = rgb(fromOk([0.94, 0, 0]));
+    }
+    const sc = { bg: 'rgb(' + bg + ')', trace: 'rgb(' + tr + ')', core: 'rgb(' + core + ')', grid: 'rgba(' + tr + ',.13)', label: 'rgba(' + tr + ',.75)' };
     if (al){ al.sc = sc; al.scStops = al.stops; }
     return sc;
   }
@@ -1149,6 +1174,8 @@
       $('sbCap').style.setProperty('--sb-tr', P.trace);
       $('sbFill').style.width = (u*100) + '%'; $('sbKnob').style.left = (u*100) + '%';
       $('sbNow').textContent = fmt(now); $('sbDur').textContent = fmt(t.dur);
+      const pl = S.playing && S.play === t;
+      $('sbIcon').setAttribute('d', pl ? 'M6 4.5h4v15H6zM14 4.5h4v15h-4z' : 'M7 4.5v15l13-7.5z'); $('sbPlay').setAttribute('aria-label', pl ? 'Pause' : 'Play');
       $('sbTrack').setAttribute('aria-valuemax', Math.round(t.dur)); $('sbTrack').setAttribute('aria-valuenow', Math.round(now)); $('sbTrack').setAttribute('aria-valuetext', fmt(now) + ' of ' + fmt(t.dur));
     }
     $('sbTitle').textContent = t ? 'Oscilloscope · ' + t.no + '. ' + t.title + ' · ' + fmt(curTime()) : 'Oscilloscope';
@@ -1178,7 +1205,7 @@
     drawScopeBig();
     const src = sbSource();
     // the irisgram behind fades away, so nothing of it shows round the enlarged screen
-    SB.hidden = (canvas === cv || canvas === mcv) ? [stage] : [canvas];
+    SB.hidden = (canvas === cv || canvas === mcv) ? [stage, $('songHint'), microHint, microHead] : [canvas];
     SB.hidden.forEach(el => { el.style.transition = reducedMotion() ? 'none' : 'opacity .3s ease'; el.style.opacity = 0; });
     if (src && !reducedMotion() && sbDisc.animate){
       if (SB.anim) SB.anim.cancel();
@@ -1201,6 +1228,7 @@
     SB.anim.onfinish = done;
   }
   scopeBox.addEventListener('click', e => { if (!e.target.closest('.sb-ctrl') && !e.target.closest('.sb-seek') && e.target !== sbcv) closeScope(); });
+  $('sbPlay').addEventListener('click', e => { e.stopPropagation(); toggle(); drawScopeBig(); if (S.playing) loop(); });
   function seekTo(at){
     const t = S.play; if (!t) return;
     at = Math.max(0, Math.min(t.dur - 0.05, at));
