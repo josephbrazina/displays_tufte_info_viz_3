@@ -53,8 +53,9 @@
   .ghost:hover{ color:var(--ink); }
   .linkish{ background:none; border:0; padding:0; font:inherit; color:var(--muted); text-decoration:underline; text-underline-offset:2px; cursor:pointer; }
   #plot:focus-visible{ outline:none; }
-  #plot:focus-visible #cv{ outline:2px solid var(--ink); outline-offset:-4px; border-radius:50%; }   /* a ring round the song, not a box round the page */
-  .ghost:focus-visible, .play:focus-visible, .plot:focus-visible, .tplot:focus-visible, .strip:focus-visible, .linkish:focus-visible, .open:focus-visible{ outline:2px solid var(--ink); outline-offset:3px; }
+  /* the irisgrams, covers and album names show no focus ring: it read as a stray black box or circle */
+  .plot:focus, .tplot:focus, .strip:focus, .open:focus, .zoomable:focus{ outline:none; }
+  .ghost:focus-visible, .play:focus-visible, .linkish:focus-visible{ outline:2px solid var(--ink); outline-offset:3px; }
 
   .drop{
     display:flex; flex-direction:column; align-items:flex-start; gap:.75rem;
@@ -274,7 +275,6 @@
   .howto-p{ margin:0; font-size:.9rem; line-height:1.5; color:var(--ink); max-width:62ch; }
   /* Enlarged album cover: centred over a dimmed page */
   .zoomable{ cursor:zoom-in; }
-  .zoomable:focus-visible{ outline:2px solid var(--ink); outline-offset:2px; }
   .lightbox{ border:0; padding:0; margin:auto; background:transparent; max-width:none; max-height:none; overflow:visible; cursor:zoom-out; }
   .lightbox:focus, .lightbox:focus-visible{ outline:none; }
   /* Comparing every song's oscillogram */
@@ -2017,19 +2017,23 @@
     $('loadAll').textContent = f ? 'Load these albums' : 'Load every album';
     sizeCells();
   }
-  function focusArtist(ar, fromHash){
-    // Albums shown both before and after the change glide between their small and large places
-    const prev = S.focus, next = ar || null;
-    const movers = S.view === 'overview' && !flyDone && !reducedMotion() && prev !== next && !(prev && next)
-      ? (prev || next).albums.filter(al => al.L && al.cv).map(al => ({ al, rect: al.cv.getBoundingClientRect(), G: al.L.G, img: copyCanvas(al.cv) }))
-      : null;
+  function setFocus(ar, fromHash){
     S.focus = ar || null;
     if (!fromHash){
       const h = ar ? '#' + slug(ar.name) : ' ';
       try { history.replaceState(null, '', h === ' ' ? location.pathname + location.search : h); } catch(e){}
     }
-    if (S.view !== 'overview'){ resetMicro(); showView('overview'); }
     applyFocus();
+  }
+  function focusArtist(ar, fromHash){
+    // Albums shown both before and after the change glide between their small and large places
+    const prev = S.focus, next = ar || null;
+    const movers = S.view === 'overview' && !flyDone && !reducedMotion() && prev !== next && !(prev && next)
+      ? (prev || next).albums.filter(al => al.L && al.cv).map(al => ({ al, rect: al.cv.getBoundingClientRect(), G: al.L.G, img: copyCanvas(al.cv),
+          thumb: al.thumb && !al.thumb.hidden ? al.thumb.getBoundingClientRect() : null }))
+      : null;
+    if (S.view !== 'overview'){ resetMicro(); showView('overview'); }
+    setFocus(ar, fromHash);
     window.scrollTo(0, 0);
     if (movers && movers.length) glideAlbums(movers, prev);
     if (ar) ar.albums.forEach(queueAlbum);   // their albums start loading right away
@@ -2038,7 +2042,12 @@
   // when returning to everyone, the other artists' rows fade in around them
   function glideAlbums(movers, prev){
     if (prev) S.artists.forEach(a => { if (a !== prev && a.row) enter(a.row); });
-    movers.forEach(m => { m.al.cv.style.opacity = 0; enter(m.al.cell.querySelector('.cell-head')); });
+    movers.forEach(m => {
+      m.al.cv.style.opacity = 0;
+      const head = m.al.cell.querySelector('.cell-head');
+      if (m.thumb){ enterAround(head, m.al.thumb); glideCover(m.al.thumb, m.thumb); }   // the cover glides with its album
+      else enter(head);
+    });
     animate(850, (g, p) => {
       const e = move(p), [cf, ov] = handoff(p);
       movers.forEach(m => {
@@ -2214,16 +2223,21 @@
     el.style.position = 'relative'; el.style.zIndex = 6;
     setTimeout(() => { el.style.zIndex = ''; el.style.position = ''; }, 680);
   }
-  function backToOverview(){
+  // `focusTo` (an artist, or null for everyone) switches the home page's layout before anything moves,
+  // so the album and its cover travel straight to their final place
+  function backToOverview(focusTo){
     const al = S.album;
-    const coverFrom = S.view === 'album' && !$('albumCover').hidden ? $('albumCover').getBoundingClientRect() : null;
+    const cur = S.view === 'album' ? $('vAlbum') : S.view === 'song' ? $('vSong') : null;
+    const cov = cur && sideParts(cur).cover;
+    const coverFrom = cov && !cov.hidden && cov.getBoundingClientRect().width ? cov.getBoundingClientRect() : null;
     // From the album view, snapshot every song so each can fold back into its slice of the album's circle
     const songs = S.view === 'album' && al && al.status === 'ready' && al.bounds && !reducedMotion()
       ? al.bounds.filter(b => b.t.L && b.t.cv && b.t.status === 'ready').map(b => ({ b, G: b.t.L.G, rect: b.t.cv.getBoundingClientRect(), img: copyCanvas(b.t.cv), arc: songArc(b.t) }))
       : null;
     cancelFly(); resetMicro(); hideTip();
     if (al) al.tracks.forEach(t => { t.base = null; t.sbase = null; });  // free memory
-    showView('overview'); sizeCells();
+    showView('overview');
+    if (focusTo !== undefined && focusTo !== S.focus) setFocus(focusTo); else sizeCells();
     if (al) al.stripBox.scrollIntoView({ block:'center' });
     if (al) al.stripBox.focus({ preventScroll:true });
     if (songs && songs.length) foldIntoAlbum(al, songs, coverFrom ? al.thumb : null);
@@ -2978,8 +2992,8 @@
   // ---------- Events ----------
   $('loadAll').addEventListener('click', () => S.albums.forEach(queueAlbum));
   $('albumBack').addEventListener('click', backToOverview);
-  $('albumArtist').addEventListener('click', () => { const al = S.album; backToOverview(); focusArtist(al.artist); });
-  $('albumArtistBtn').addEventListener('click', () => { const al = S.album; backToOverview(); focusArtist(S.focus ? null : al.artist); });
+  $('albumArtist').addEventListener('click', () => { backToOverview(S.album.artist); });
+  $('albumArtistBtn').addEventListener('click', () => { backToOverview(S.focus ? null : S.album.artist); });
   window.addEventListener('hashchange', () => { if (S.artists.length) focusArtist(artistFromHash(), true); });
   $('songBack').addEventListener('click', backToAlbum);
   $('songHome').addEventListener('click', () => { resetMicro(); backToOverview(); });
