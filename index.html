@@ -632,9 +632,12 @@
     for (let i = 0; i < d.length; i += 4){
       const p = [d[i], d[i+1], d[i+2]], h = rgbToHsv(p);
       // deep tinted darks (a night sky) count too, as long as they are clearly coloured, not grey or black
-      if ((h[1] > 0.22 && h[2] > 0.22) || (h[1] > 0.38 && h[2] > 0.1)){ bins[Math.floor(h[0]*B) % B].push([p, h]); n++; }
+      // A real colour needs a real gap between its channels: a deep navy has one, but the faint warm
+      // cast that printing or JPEG leaves in the blacks of a black-and-white cover does not
+      const spread = Math.max(p[0], p[1], p[2]) - Math.min(p[0], p[1], p[2]);
+      if (spread >= 28 && ((h[1] > 0.22 && h[2] > 0.22) || (h[1] > 0.38 && h[2] > 0.1))){ bins[Math.floor(h[0]*B) % B].push([p, h]); n++; }
     }
-    if (n < size*size*0.004) return [];   // essentially colourless
+    if (n < size*size*0.006) return [];   // essentially colourless
     const score = bins.map(b => b.reduce((s, [, h]) => s + h[1]*Math.min(1, 0.35 + h[2]), 0));   // dark colours count, a little less than bright ones
     const near = b => [b, (b+1) % B, (b-1+B) % B];
     const weight = b => score[b] + 0.6*(score[(b+1) % B] + score[(b-1+B) % B]);
@@ -1045,14 +1048,15 @@
     // The wave itself is shaded by level through the cover's main colours (up to three), darkest
     // nearest the centre line and lightest at the biggest swings, as the ring is lighter where louder
     // brightened to read on the dark screen, keeping (or restoring) the colour's strength so a deep navy becomes a clear blue, not a grey-lilac
-    const legible = c => { const o = toOk(c), ch = Math.hypot(o[1], o[2]) || 1e-6, k = ch > 0.32 ? 0.32/ch : ch < 0.17 ? 0.17/ch : 1; return rgb(fromOk([Math.max(0.6, o[0]), o[1]*k, o[2]*k])); };
+    // (strengthening applies only to real standout colours; a colourless cover keeps its neutral tones)
+    const legible = (c, strengthen = true) => { const o = toOk(c), ch = Math.hypot(o[1], o[2]) || 1e-6, k = ch > 0.32 ? 0.32/ch : (strengthen && ch < 0.17) ? 0.17/ch : 1; return rgb(fromOk([Math.max(0.6, o[0]), o[1]*k, o[2]*k])); };
     let hues = (al && al.popHues || []).filter(c => Math.hypot(toOk(c)[1], toOk(c)[2]) > 0.04).slice(0, 5).map(legible);
     hues.sort((a, b) => toOk(a)[0] - toOk(b)[0]);
     if (hues.length === 1){
       // one colour stands out (808s' red, Apollo XXI's orange): the wave in shades of that colour alone
       const o = toOk(hues[0]);
       hues = [0.58, 0.72, 0.88].map((L, i) => rgb(fromOk([L, o[1]*(1 - i*0.18), o[2]*(1 - i*0.18)])));
-    } else if (!hues.length) hues = [0.55, 0.75, 0.95].map(v => legible(cmapWith(st, v)));   // a colourless cover: the ring's own shades
+    } else if (!hues.length) hues = [0.55, 0.75, 0.95].map(v => legible(cmapWith(st, v), false));   // a colourless cover: the ring's own shades
     const grad = hues.map((c, i) => [i/(hues.length - 1), 'rgb(' + c + ')']);
     const sc = { bg: 'rgb(' + bg + ')', trace: 'rgb(' + tr + ')', core: 'rgb(' + core + ')', grid: 'rgba(' + acc + ',.25)', label: 'rgba(' + tr + ',.85)', grad };
     if (al){ al.sc = sc; al.scStops = al.stops; }
