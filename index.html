@@ -1290,13 +1290,13 @@
       if (isLive(t)){
         const T = liveTrace(LIVE_MS); if (!T) return;
         let pk = 0; for (let k = T.start; k < T.start + T.span; k++){ const a = Math.abs(T.b[k]); if (a > pk) pk = a; }
-        const gain = Math.min(8, 0.9/Math.max(pk, 0.9/8)), lw = L.lx1 - L.lx0, path = new Path2D(), N = Math.round(lw*1.5);
+        const gain = 1, lw = L.lx1 - L.lx0, path = new Path2D(), N = Math.round(lw*1.5);
         for (let k = 0; k <= N; k++){ const v = T.b[T.start + Math.floor(k/N*(T.span - 1))]*gain, x = L.lx0 + k/N*lw, yy = cy - Math.max(-1, Math.min(1, v))*hh; if (k) path.lineTo(x, yy); else path.moveTo(x, yy); }
         g.save(); g.beginPath(); g.rect(L.lx0, y + 2, lw, L.rowH - 4); g.clip();
         const WG = Pt.grad ? waveGrad(g, { cy }, Pt, hh) : Pt.trace;
         g.lineJoin = 'round'; g.strokeStyle = WG; g.globalAlpha = 0.35; g.lineWidth = 4; g.stroke(path); g.globalAlpha = 1; g.lineWidth = 1.4; g.stroke(path);
         g.restore();
-        const lab = (S.playing ? 'LIVE' : 'HOLD') + ' · ×' + gain.toFixed(1);
+        const lab = S.playing ? 'LIVE' : 'HOLD';
         g.font = '600 9px ' + FONT; g.textAlign = 'left'; g.textBaseline = 'top';
         const lw2 = g.measureText(lab).width + 8; g.fillStyle = Pt.bg; g.globalAlpha = 0.85; g.fillRect(L.lx0 + 2, y + 3, lw2, 13); g.globalAlpha = 1;
         g.fillStyle = Pt.label; g.fillText(lab, L.lx0 + 6, y + 5);
@@ -1345,7 +1345,7 @@
 
   // ---------- Enlarged oscilloscope ----------
   const scopeBox = $('scopeBox'), sbcv = $('sbcv'), sbDisc = $('sbDisc');
-  const SB = { ms: 30, gain: 'auto', autoG: 0, drag: null, from: null, closing: false, anim: null, pending: 0 };
+  const SB = { ms: 30, gain: 1, autoG: 0, drag: null, from: null, closing: false, anim: null, pending: 0 };
   // Is the pointer on a live scope screen? (the circle's own canvas and geometry)
   function onLiveScope(e, canvas, G, ready){
     if (!ready || !G) return false;
