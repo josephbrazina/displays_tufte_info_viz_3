@@ -244,6 +244,14 @@
   .sb-ctrl button:hover{ border-color:#f1efe9; }
   .sb-ctrl button[aria-pressed="true"]{ background:#f1efe9; color:#111; border-color:#f1efe9; }
   .sb-hint{ color:rgba(241,239,233,.65); }
+  /* time bar, in the wave's own colour */
+  .sb-seek{ display:flex; align-items:center; gap:.7rem; width:min(560px, 70vw); font-size:.75rem; font-variant-numeric:tabular-nums; color:var(--sb-tr, #f1efe9); }
+  .sb-track{ position:relative; flex:1; height:16px; cursor:pointer; touch-action:none; }
+  .sb-track::before{ content:""; position:absolute; left:0; right:0; top:7px; height:2px; background:var(--sb-tr, #f1efe9); opacity:.28; border-radius:1px; }
+  .sb-fill{ position:absolute; left:0; top:7px; height:2px; width:0; background:var(--sb-tr, #f1efe9); border-radius:1px; }
+  .sb-knob{ position:absolute; top:3px; width:10px; height:10px; margin-left:-5px; border-radius:50%; background:var(--sb-tr, #f1efe9); box-shadow:0 0 0 3px rgba(0,0,0,.35), 0 0 8px var(--sb-tr, #f1efe9); transition:transform .1s; }
+  .sb-track:hover .sb-knob, .sb-track.dragging .sb-knob{ transform:scale(1.35); }
+  .sb-track:focus-visible{ outline:2px solid #f1efe9; outline-offset:3px; border-radius:2px; }
   .sb-hint kbd{ color:#f1efe9; border-color:rgba(241,239,233,.4); }
   .lightbox::backdrop{ background:rgba(24,22,18,.55); animation:lbFade .2s ease both; }
   /* Always a square, centred crop (some cover files are not quite square); moved only with
@@ -406,9 +414,10 @@
 <dialog class="scopebox" id="scopeBox" aria-labelledby="sbTitle">
   <div class="sb-disc" id="sbDisc"><canvas id="sbcv"></canvas></div>
   <div class="sb-cap" id="sbCap">
+    <div class="sb-seek" id="sbSeek"><span id="sbNow">0:00</span><div class="sb-track" id="sbTrack" role="slider" tabindex="0" aria-label="Position in the song"><div class="sb-fill" id="sbFill"></div><div class="sb-knob" id="sbKnob"></div></div><span id="sbDur">0:00</span></div>
     <span id="sbTitle"></span>
     <span class="sb-ctrl"><span class="sb-lab">Time across</span><span id="sbTime"></span><span class="sb-lab">Amplitude</span><span id="sbGain"></span></span>
-    <span class="sb-hint"><kbd>Space</kbd> plays or pauses · <kbd>Esc</kbd> or a click outside closes</span>
+    <span class="sb-hint">Drag the bar to move through the song · <kbd>Space</kbd> plays or pauses · <kbd>←</kbd> <kbd>→</kbd> ±5 s · <kbd>Esc</kbd> or a click outside closes</span>
   </div>
 </dialog>
 <div id="tip" hidden></div>
@@ -1019,7 +1028,18 @@
   function drawLiveScope(g, G, P, opt){
     opt = opt || {};
     const Sg = scopeG(G), hh = Sg.h/2, L = S.live; P = P || scopeColors(L.t.album);
-    const T = liveTrace(opt.ms || LIVE_MS), gain = opt.gain || 1;
+    const T = liveTrace(opt.ms || LIVE_MS);
+    let gain = opt.gain || 1;
+    if (gain === 'auto'){
+      // Auto: the loudest point on screen just fits (92% of the height). Gain drops at once when a
+      // louder moment arrives, and rises gently in quieter ones, so the trace never flattens or jumps.
+      let pk = 0; if (T) for (let i = T.start; i < T.start + T.span; i++){ const a = Math.abs(T.b[i]); if (a > pk) pk = a; }
+      const target = Math.max(0.5, Math.min(32, 0.92/Math.max(pk, 0.92/32)));
+      const prev = SB.autoG || target;
+      SB.autoG = target < prev ? target : prev + (target - prev)*0.08;
+      gain = SB.autoG;
+    }
+    const overUp = [], overDn = [];   // where the wave runs past the top or bottom of the screen
     g.save(); g.beginPath(); g.arc(Sg.cx, Sg.cy, Sg.rs, 0, TAU); g.clip();
     g.fillStyle = P.bg; g.fillRect(Sg.cx - Sg.rs, Sg.cy - Sg.rs, 2*Sg.rs, 2*Sg.rs);
     g.strokeStyle = P.grid; g.lineWidth = 1; g.beginPath();
@@ -1033,7 +1053,8 @@
         // with many samples per point, keep the extremes so the shape is never smoothed away
         const a = T.start + Math.floor(i/N*(T.span - 1)), z = T.start + Math.floor((i + 1)/N*(T.span - 1));
         let v = T.b[a]; if (z - a > 1){ let lo = v, hi = v; for (let k = a; k < z; k++){ const q = T.b[k]; if (q < lo) lo = q; if (q > hi) hi = q; } v = i % 2 ? hi : lo; }
-        const x = Sg.x0 + i/N*Sg.w, y = Sg.cy - Math.max(-1.08, Math.min(1.08, v*gain))*hh;
+        const x = Sg.x0 + i/N*Sg.w, vg = v*gain, y = Sg.cy - Math.max(-1.04, Math.min(1.04, vg))*hh;
+        if (opt.big){ if (vg > 1.04) overUp.push(x); else if (vg < -1.04) overDn.push(x); }
         if (i) path.lineTo(x, y); else path.moveTo(x, y);
       }
     } else { path.moveTo(Sg.x0, Sg.cy); path.lineTo(Sg.x1, Sg.cy); }
@@ -1043,6 +1064,17 @@
     g.globalAlpha = 0.95; g.lineWidth = lw*1.3; g.stroke(path);
     g.strokeStyle = P.core; g.globalAlpha = 0.9; g.lineWidth = lw*0.55; g.stroke(path);
     g.globalAlpha = 1;
+    // Over range: where the wave leaves the screen, bright ticks at the edge show it carries on beyond
+    if (overUp.length || overDn.length){
+      const OV = '#ffb347', yT = Sg.cy - 1.04*hh, yB = Sg.cy + 1.04*hh;
+      g.strokeStyle = OV; g.lineWidth = 2; g.lineCap = 'butt'; g.beginPath();
+      overUp.forEach(x => { g.moveTo(x, yT); g.lineTo(x, yT - 7); });
+      overDn.forEach(x => { g.moveTo(x, yB); g.lineTo(x, yB + 7); });
+      g.stroke();
+      const fs2 = Math.max(11, Math.round(Sg.rs/26));
+      g.font = '600 ' + fs2 + 'px ' + FONT; g.fillStyle = OV; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('over range · lower the amplitude or choose Auto', Sg.cx, Sg.cy - Sg.h/2 - fs2*3.4);
+    }
     if (opt.big){   // scales, as printed on a scope's screen
       const fs = Math.max(11, Math.round(Sg.rs/26));
       g.font = '500 ' + fs + 'px ' + FONT; g.fillStyle = P.label; g.textBaseline = 'middle';
@@ -1051,9 +1083,10 @@
       for (let k = 2; k <= 8; k += 2){ const x = Sg.x0 + k*Sg.w/10, v = span*k/10; g.fillText(v < 10 && v % 1 ? v.toFixed(1) : Math.round(v), x, Sg.cy + Sg.h/2 + fs*1.6); }
       g.fillText('ms · ' + Math.round(span) + ' ms across', Sg.cx, Sg.cy + Sg.h/2 + fs*3.4);
       g.textAlign = 'left';
-      [[1,'+' + (1/gain).toFixed(gain === 1 ? 0 : 2)], [0,'0'], [-1,'−' + (1/gain).toFixed(gain === 1 ? 0 : 2)]].forEach(([k, lab]) => g.fillText(lab, Sg.x0 + 4, Sg.cy - k*hh - (k ? 0 : fs*0.7)));
+      const fa = v => Math.abs(v - 1) < 0.005 ? '1' : v >= 0.1 ? v.toFixed(2) : v.toPrecision(2);   // the true value at the screen's edge
+      [[1,'+' + fa(1/gain)], [0,'0'], [-1,'−' + fa(1/gain)]].forEach(([k, lab]) => g.fillText(lab, Sg.x0 + 4, Sg.cy - k*hh - (k ? 0 : fs*0.7)));
       g.textAlign = 'center'; g.font = '600 ' + fs + 'px ' + FONT;
-      g.fillText(S.playing && S.play === L.t ? 'LIVE' : 'HOLD', Sg.cx, Sg.cy - Sg.h/2 - fs*1.6);
+      g.fillText((S.playing && S.play === L.t ? 'LIVE' : 'HOLD') + (opt.gain === 'auto' ? ' · auto ×' + (gain < 10 ? gain.toFixed(1) : Math.round(gain)) : ''), Sg.cx, Sg.cy - Sg.h/2 - fs*1.6);
     } else if (Sg.rs > 45 && !opt.bare){   // time across the screen, as on a scope's timebase
       g.font = '500 9px ' + FONT; g.fillStyle = P.label; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText(S.playing ? 'LIVE' : 'HOLD', Sg.cx, Sg.cy - Sg.h/2 - Sg.rs*0.16);
@@ -1070,7 +1103,7 @@
   }
   // ---------- Enlarged oscilloscope ----------
   const scopeBox = $('scopeBox'), sbcv = $('sbcv'), sbDisc = $('sbDisc');
-  const SB = { ms: 30, gain: 1, from: null, closing: false, anim: null, pending: 0 };
+  const SB = { ms: 30, gain: 'auto', autoG: 0, drag: null, from: null, closing: false, anim: null, pending: 0 };
   // Is the pointer on a live scope screen? (the circle's own canvas and geometry)
   function onLiveScope(e, canvas, G, live){
     if (!live || !G) return false;
@@ -1099,8 +1132,8 @@
     const mk = (box, vals, key, fmtv) => { const el = $(box);
       if (!el.childElementCount) vals.forEach(v => { const b2 = document.createElement('button'); b2.textContent = fmtv(v); b2.dataset.v = v;
         b2.addEventListener('click', ev => { ev.stopPropagation(); SB[key] = v; sbButtons(); drawScopeBig(); }); el.appendChild(b2); });
-      [...el.children].forEach(b2 => b2.setAttribute('aria-pressed', String(SB[key] === +b2.dataset.v))); };
-    mk('sbTime', [10, 30, 100, 300], 'ms', v => v + ' ms'); mk('sbGain', [1, 2, 4], 'gain', v => '×' + v);
+      [...el.children].forEach(b2 => b2.setAttribute('aria-pressed', String(String(SB[key]) === b2.dataset.v))); };
+    mk('sbTime', [10, 30, 100, 300], 'ms', v => v + ' ms'); mk('sbGain', ['auto', 1, 2, 4], 'gain', v => v === 'auto' ? 'Auto' : '×' + v);
   }
   function drawScopeBig(){
     if (!scopeBox.open || !SB.G) return;
@@ -1111,6 +1144,13 @@
     if (S.live) drawLiveScope(g, G, P, { big: true, ms: SB.ms, gain: SB.gain });
     else { const Sg = scopeG(G); g.fillStyle = P.bg; g.beginPath(); g.arc(Sg.cx, Sg.cy, Sg.rs, 0, TAU); g.fill(); }
     const t = S.live ? S.live.t : S.play;
+    if (t && t.dur){
+      const now = SB.drag != null ? SB.drag : curTime(), u = Math.max(0, Math.min(1, now/t.dur));
+      $('sbCap').style.setProperty('--sb-tr', P.trace);
+      $('sbFill').style.width = (u*100) + '%'; $('sbKnob').style.left = (u*100) + '%';
+      $('sbNow').textContent = fmt(now); $('sbDur').textContent = fmt(t.dur);
+      $('sbTrack').setAttribute('aria-valuemax', Math.round(t.dur)); $('sbTrack').setAttribute('aria-valuenow', Math.round(now)); $('sbTrack').setAttribute('aria-valuetext', fmt(now) + ' of ' + fmt(t.dur));
+    }
     $('sbTitle').textContent = t ? 'Oscilloscope · ' + t.no + '. ' + t.title + ' · ' + fmt(curTime()) : 'Oscilloscope';
   }
   // the transform that lays the big screen exactly over a small one
@@ -1129,13 +1169,17 @@
     hideTip(); S.scopeHotCv = null; canvas.style.cursor = '';
     const size = Math.round(Math.min(innerWidth*0.82, innerHeight*0.7)), dpr = window.devicePixelRatio || 1;
     SB.G = { size, cx: size/2, cy: size/2, R0: (size/2)/0.95 };   // the screen fills the whole disc
-    SB.dpr = dpr; SB.from = { canvas, G }; SB.closing = false;
+    SB.dpr = dpr; SB.from = { canvas, G }; SB.closing = false; SB.autoG = 0;
     SB.ms = canvas === mcv ? MICRO_LIVE_MS : LIVE_MS;   // opens at the timebase of the screen it came from
     sbcv.width = sbcv.height = Math.round(size*dpr); sbcv.style.width = sbcv.style.height = size + 'px';
     sbButtons();
     scopeBox.showModal();
+    if (document.activeElement && scopeBox.contains(document.activeElement)) document.activeElement.blur();   // no focus box on opening
     drawScopeBig();
     const src = sbSource();
+    // the irisgram behind fades away, so nothing of it shows round the enlarged screen
+    SB.hidden = (canvas === cv || canvas === mcv) ? [stage] : [canvas];
+    SB.hidden.forEach(el => { el.style.transition = reducedMotion() ? 'none' : 'opacity .3s ease'; el.style.opacity = 0; });
     if (src && !reducedMotion() && sbDisc.animate){
       if (SB.anim) SB.anim.cancel();
       SB.anim = sbDisc.animate([{ transform: sbOver(src) }, { transform: 'none' }], { duration: 340, easing: 'cubic-bezier(.2,.7,.2,1)' });
@@ -1144,17 +1188,33 @@
   }
   function closeScope(){
     if (!scopeBox.open || SB.closing) return;
-    const done = () => { scopeBox.close(); SB.closing = false; scopeBox.getAnimations({ subtree: true }).forEach(a => a.cancel()); drawAll(); };
+    const showBehind = () => (SB.hidden || []).forEach(el => { el.style.opacity = ''; });
+    const done = () => { scopeBox.close(); SB.closing = false; scopeBox.getAnimations({ subtree: true }).forEach(a => a.cancel()); showBehind(); (SB.hidden || []).forEach(el => { el.style.transition = ''; }); SB.hidden = null; drawAll(); };
     const src = sbSource();
     if (!src || reducedMotion() || !sbDisc.animate){ done(); return; }
     SB.closing = true;
+    showBehind();   // fades back in as the screen shrinks home
     if (SB.anim) SB.anim.cancel();
     SB.anim = sbDisc.animate([{ transform: 'none' }, { transform: sbOver(src) }], { duration: 300, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' });
     $('sbCap').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: 'forwards' });
     try { scopeBox.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, pseudoElement: '::backdrop', fill: 'forwards' }); } catch (e){}
     SB.anim.onfinish = done;
   }
-  scopeBox.addEventListener('click', e => { if (!e.target.closest('.sb-ctrl') && e.target !== sbcv) closeScope(); });
+  scopeBox.addEventListener('click', e => { if (!e.target.closest('.sb-ctrl') && !e.target.closest('.sb-seek') && e.target !== sbcv) closeScope(); });
+  function seekTo(at){
+    const t = S.play; if (!t) return;
+    at = Math.max(0, Math.min(t.dur - 0.05, at));
+    if (S.playing) playTrack(t, at); else { S.offset = at; if (audio.dataset.k === t.key) setTime(at); }
+    drawScopeBig();
+  }
+  (() => {
+    const tr = $('sbTrack');
+    const atX = e => { const b = tr.getBoundingClientRect(), t = S.play; return t ? Math.max(0, Math.min(1, (e.clientX - b.left)/b.width))*t.dur : 0; };
+    tr.addEventListener('pointerdown', e => { if (!S.play) return; e.preventDefault(); tr.setPointerCapture(e.pointerId); tr.classList.add('dragging'); SB.drag = atX(e); drawScopeBig(); });
+    tr.addEventListener('pointermove', e => { if (SB.drag == null) return; SB.drag = atX(e); drawScopeBig(); });
+    const end = e => { if (SB.drag == null) return; const at = atX(e); SB.drag = null; tr.classList.remove('dragging'); seekTo(at); };
+    tr.addEventListener('pointerup', end); tr.addEventListener('pointercancel', () => { SB.drag = null; tr.classList.remove('dragging'); drawScopeBig(); });
+  })();
   scopeBox.addEventListener('cancel', e => { e.preventDefault(); closeScope(); });
 
   // A small scale on screens big enough to read it: amplitude (full scale) up the left, and three
@@ -2666,6 +2726,7 @@
   document.addEventListener('keydown', e => {
     const inControl = e.target.closest && e.target.closest('input, button, textarea, select');
     if (scopeBox.open && e.key === ' '){ e.preventDefault(); toggle(); drawScopeBig(); return; }   // play/pause keeps working over the scope
+    if (scopeBox.open && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')){ e.preventDefault(); seekTo(curTime() + (e.key === 'ArrowRight' ? 5 : -5)); return; }
     if (refs.open || howto.open || lightbox.open || scopeBox.open) return;   // the references box handles its own keys
     if (e.key === 'Escape'){
       if (S.view === 'song'){ e.preventDefault(); if (S.microOpen) closeMicro(); else backToAlbum(); return; }
