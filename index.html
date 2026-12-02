@@ -234,7 +234,7 @@
   .scopebox{ border:0; padding:0; margin:auto; background:transparent; max-width:none; max-height:none; overflow:visible; }
   .scopebox:focus, .scopebox:focus-visible{ outline:none; }
   .scopebox::backdrop{ background:rgba(24,22,18,.6); animation:lbFade .2s ease both; }
-  .sb-disc{ border-radius:50%; box-shadow:0 18px 60px rgba(0,0,0,.4); transform-origin:0 0; will-change:transform; }
+  .sb-disc{ margin:0 auto; border-radius:50%; box-shadow:0 18px 60px rgba(0,0,0,.4); transform-origin:0 0; will-change:transform; }
   #sbcv{ display:block; border-radius:50%; }
   .sb-cap{ margin:.8rem auto 0; display:flex; flex-direction:column; align-items:center; gap:.4rem; color:#f1efe9; font-size:.8rem; }
   .sb-cap #sbTitle{ font-weight:600; font-size:.9rem; }
@@ -383,7 +383,7 @@
   <h3>The ring</h3>
   <p class="howto-p">Low frequencies sit on the inner edge of the ring and high frequencies on the outer edge. Every album shares one loudness scale: lighter color means louder sound. Each album takes its hues from its own cover.</p>
   <h3>The oscilloscope inside</h3>
-  <p class="howto-p">The green screen in the middle works like an oscilloscope. While a song plays, its screen shows the live waveform: just the last 30 milliseconds of sound, redrawn continuously and held when paused. The 20-second close-up's screen zooms in further, to the last 10 milliseconds. Each album's screen takes its colours straight from its cover: the trace in the cover's most vivid colour, the pale centre line in its second. Click a live screen to open it large, where you can change how much time it spans and how far it is amplified. Circles that are not playing show loudness over their whole length instead, left to right, with the peaks in darker green and the average level as a pale core.</p>
+  <p class="howto-p">The green screen in the middle works like an oscilloscope. While a song plays, its screen shows the live waveform: just the last 30 milliseconds of sound, redrawn continuously and held when paused. The 20-second close-up's screen zooms in further, to the last 10 milliseconds. Each album's screen uses the same colours as its ring, which come from its cover. Click a live screen to open it large, where you can change how much time it spans and how far it is amplified. Circles that are not playing show loudness over their whole length instead, left to right, with the peaks in darker green and the average level as a pale core.</p>
   <h3>Using it</h3>
   <p class="howto-p">Albums load when you ask for them. Click a circle to play from that spot; double-click it or click the album’s name to open it. Click an artist’s name (or press <kbd>1</kbd>–<kbd>5</kbd>) to see just their albums, larger; <kbd>0</kbd> or <kbd>Esc</kbd> shows everyone again.</p>
 </dialog>
@@ -997,24 +997,12 @@
   // too close to the ring's own is swapped for the cover's next one. Near-grey covers fall back to
   // their lightest tone.
   function scopeColors(al){
+    // The scope uses the ring's own colours at the ring's own strength, so it reads as part of the
+    // irisgram: the screen is the ring's darkest tone, the trace its bright tones, the core its lightest
     if (al && al.sc && al.scStops === al.stops) return al.sc;
     const st = al ? al.stops : DEFAULT_STOPS, rgb = c => c.map(Math.round);
-    const fit = (c, L, cmax) => { const o = toOk(c), ch = Math.hypot(o[1], o[2]), k = ch > cmax ? cmax/ch : 1; return rgb(fromOk([Math.max(L, o[0]), o[1]*k, o[2]*k])); };
-    const okDist = (x, y) => { const a = toOk(x), b2 = toOk(y); return Math.hypot(a[0]-b2[0], a[1]-b2[1], a[2]-b2[2]); };
-    const dark = toOk(cmapWith(st, 0)), bg = rgb(fromOk([0.13, dark[1]*0.5, dark[2]*0.5]));
-    let tr, core;
-    const hues = al && al.coverHues ? al.coverHues.filter(c => Math.hypot(toOk(c)[1], toOk(c)[2]) > 0.04) : [];
-    if (hues.length){
-      const ring = cmapWith(st, 0.78);
-      const cand = hues.map(c => fit(c, 0.74, 0.19));
-      tr = cand.find(c => okDist(c, ring) > 0.09) || cand[0];
-      const other = cand.find(c => c !== tr);
-      const o = toOk(other || tr);
-      core = rgb(fromOk([0.9, o[1]*(other ? 0.75 : 0.45), o[2]*(other ? 0.75 : 0.45)]));
-    } else {
-      tr = fit(cmapWith(st, 1), 0.82, 0.12); core = rgb(fromOk([0.94, 0, 0]));
-    }
-    const sc = { bg: 'rgb(' + bg + ')', trace: 'rgb(' + tr + ')', core: 'rgb(' + core + ')', grid: 'rgba(' + tr + ',.13)', label: 'rgba(' + tr + ',.75)' };
+    const bg = rgb(cmapWith(st, 0)), tr = rgb(cmapWith(st, 0.72)), core = rgb(cmapWith(st, 0.92)), acc = rgb(cmapWith(st, 0.55));
+    const sc = { bg: 'rgb(' + bg + ')', trace: 'rgb(' + tr + ')', core: 'rgb(' + core + ')', grid: 'rgba(' + acc + ',.25)', label: 'rgba(' + tr + ',.85)' };
     if (al){ al.sc = sc; al.scStops = al.stops; }
     return sc;
   }
@@ -1041,8 +1029,8 @@
       if (out[3] > out[2]){ K[on].moveTo(x, Sg.cy - out[3]*hh); K[on].lineTo(x, Sg.cy - out[2]*hh); }
     }
     g.lineWidth = Math.max(0.6, Sg.w/N*1.05);
-    g.strokeStyle = P.trace; g.globalAlpha = 0.75; g.stroke(E[0]); g.globalAlpha = 0.3; g.stroke(E[1]);
-    g.strokeStyle = P.core; g.globalAlpha = 0.85; g.stroke(K[0]); g.globalAlpha = 0.3; g.stroke(K[1]);
+    g.strokeStyle = P.trace; g.globalAlpha = 0.95; g.stroke(E[0]); g.globalAlpha = 0.35; g.stroke(E[1]);
+    g.strokeStyle = P.core; g.globalAlpha = 0.75; g.stroke(K[0]); g.globalAlpha = 0.3; g.stroke(K[1]);
     g.globalAlpha = 1;
     if (range){ const fine = range[1] < 60; scopeScale(g, Sg, P, [0.2, 0.5, 0.8].map(u => fmtT(range[0] + u*range[1], fine))); }
     g.restore();
@@ -1085,9 +1073,9 @@
     } else { path.moveTo(Sg.x0, Sg.cy); path.lineTo(Sg.x1, Sg.cy); }
     const lw = opt.big ? 1.6 : Math.max(1, Sg.rs/60);   // a fine line on the big screen, as on a real scope
     g.lineJoin = 'round'; g.lineCap = 'round';
-    g.strokeStyle = P.trace; g.globalAlpha = 0.25; g.lineWidth = lw*4; g.stroke(path);   // phosphor glow
+    g.strokeStyle = P.trace; g.globalAlpha = 0.35; g.lineWidth = lw*4; g.stroke(path);   // phosphor glow
     g.globalAlpha = 0.95; g.lineWidth = lw*1.3; g.stroke(path);
-    g.strokeStyle = P.core; g.globalAlpha = 0.9; g.lineWidth = lw*0.55; g.stroke(path);
+    g.strokeStyle = P.core; g.globalAlpha = 0.85; g.lineWidth = lw*0.38; g.stroke(path);
     g.globalAlpha = 1;
     // Over range: where the wave leaves the screen, bright ticks at the edge show it carries on beyond
     if (overUp.length || overDn.length){
@@ -1199,6 +1187,7 @@
     SB.dpr = dpr; SB.from = { canvas, G }; SB.closing = false; SB.autoG = 0;
     SB.ms = canvas === mcv ? MICRO_LIVE_MS : LIVE_MS;   // opens at the timebase of the screen it came from
     sbcv.width = sbcv.height = Math.round(size*dpr); sbcv.style.width = sbcv.style.height = size + 'px';
+    sbDisc.style.width = sbDisc.style.height = size + 'px';   // always a circle, whatever the width of the controls below
     sbButtons();
     scopeBox.showModal();
     if (document.activeElement && scopeBox.contains(document.activeElement)) document.activeElement.blur();   // no focus box on opening
