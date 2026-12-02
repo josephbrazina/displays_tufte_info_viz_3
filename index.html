@@ -304,6 +304,9 @@
   .sb-disc{ margin:0 auto; border-radius:50%; box-shadow:0 18px 60px rgba(0,0,0,.4); transform-origin:0 0; will-change:transform; }
   #sbcv{ display:block; border-radius:50%; }
   .sb-cap{ margin:.8rem auto 0; display:flex; flex-direction:column; align-items:center; gap:.4rem; color:#f1efe9; font-size:.8rem; }
+  /* side by side: the controls hang below the circle in one row, free to be wider than it */
+  .scopebox.side .sb-cap{ position:absolute; left:50%; top:100%; width:max-content; max-width:96vw; transform:translateX(-50%); margin-top:.5rem; }
+  .scopebox.side .sb-ctrl{ flex-wrap:nowrap; }
   .sb-cap #sbTitle{ font-weight:600; font-size:.9rem; }
   .sb-ctrl{ display:flex; align-items:center; gap:.35rem; flex-wrap:wrap; justify-content:center; }
   .sb-lab{ color:rgba(241,239,233,.6); margin:0 .15rem 0 .7rem; }
@@ -1178,7 +1181,7 @@
   const isLive = t => !!(t && S.live && S.play === t && S.live.t === t);
   // While a close-up is open, the small screen it grew out of is left empty (it has moved into the
   // close-up); the irisgram round it stays. It comes back as the close-up shrinks into place.
-  const scopeOut = canvas => !!(scopeBox.open && SB.from && SB.from.canvas === canvas && canvas !== cv && canvas !== mcv);
+  const scopeOut = canvas => !!(scopeBox.open && SB.from && SB.from.canvas === canvas && (SB.side || (canvas !== cv && canvas !== mcv)));
   function drawLiveScope(g, G, P, opt){
     opt = opt || {};
     const Sg = scopeG(G), hh = Sg.h/2, L = S.live; P = P || scopeColors(L.t.album);
@@ -1474,29 +1477,45 @@
   function openScope(canvas, G){
     if (scopeBox.open) return;
     hideTip(); S.scopeHotCv = null; canvas.style.cursor = '';
-    const size = Math.round(Math.min(innerWidth*0.82, innerHeight*0.7)), dpr = window.devicePixelRatio || 1;
+    // with the song and its 20 s close-up side by side, the pop-up is exactly the size of the circle it
+    // came from and sits right over it, so both circles stay in view and nothing half-overlaps
+    SB.side = (canvas === cv || canvas === mcv) && !!S.microOpen;
+    const cr = canvas.getBoundingClientRect();
+    const size = SB.side ? Math.ceil(cr.width) + 2 : Math.round(Math.min(innerWidth*0.82, innerHeight*0.7)), dpr = window.devicePixelRatio || 1;
     SB.G = { size, cx: size/2, cy: size/2, R0: (size/2)/0.95 };   // the screen fills the whole disc
     SB.dpr = dpr; SB.from = { canvas, G }; SB.closing = false; SB.autoG = 0;
     SB.ms = canvas === mcv ? MICRO_LIVE_MS : LIVE_MS;   // opens at the timebase of the screen it came from
     sbcv.width = sbcv.height = Math.round(size*dpr); sbcv.style.width = sbcv.style.height = size + 'px';
     sbDisc.style.width = sbDisc.style.height = size + 'px';   // always a circle, whatever the width of the controls below
-    sbButtons();
+        sbButtons();
     scopeBox.style.translate = '';
+    // side by side: pinned so its disc sits exactly on the circle, whatever the controls below do
+    const sideStyle = SB.side ? { margin: '0', inset: 'auto', width: size + 'px', left: Math.round(cr.left + cr.width/2 - size/2) + 'px', top: Math.round(cr.top + cr.height/2 - size/2) + 'px' }
+                              : { margin: '', inset: '', width: '', left: '', top: '' };
+    Object.assign(scopeBox.style, sideStyle);
+    scopeBox.classList.toggle('side', SB.side);
+    $('sbCap').style.marginLeft = '';
     scopeBox.showModal();
     // in the song view the pop-up stays centred over the circle it came from (kept on screen)
     if (canvas === cv || canvas === mcv){
       const c = canvas.getBoundingClientRect(), d = sbDisc.getBoundingClientRect(), box = scopeBox.getBoundingClientRect();
-      let dx = (c.left + c.width/2) - (d.left + d.width/2);
-      dx = Math.max(8 - box.left, Math.min(innerWidth - 8 - box.right, dx));
-      if (Math.abs(dx) > 1) scopeBox.style.translate = Math.round(dx) + 'px 0';
+      let dx = (c.left + c.width/2) - (d.left + d.width/2), dy = 0;
+      if (SB.side) dx = 0;   // already pinned in place
+      else dx = Math.max(8 - box.left, Math.min(innerWidth - 8 - box.right, dx));
+      if (Math.abs(dx) > 1 || Math.abs(dy) > 1) scopeBox.style.translate = Math.round(dx) + 'px ' + Math.round(dy) + 'px';
     }
     if (document.activeElement && scopeBox.contains(document.activeElement)) document.activeElement.blur();   // no focus box on opening
     drawScopeBig();
     drawAll();   // empties the small screen it came from
+    if (SB.side){   // keep the hanging controls inside the window
+      const k = $('sbCap').getBoundingClientRect();
+      const nx = k.left < 8 ? 8 - k.left : k.right > innerWidth - 8 ? innerWidth - 8 - k.right : 0;
+      if (nx) $('sbCap').style.marginLeft = Math.round(nx) + 'px';
+    }
     const src = sbSource();
     // in the song view the irisgram behind fades away (a big circle half over it looked poor);
     // on the home page and the album view everything stays in place behind the pop-up
-    SB.hidden = (canvas === cv || canvas === mcv) ? [stage, $('songHint'), microHint, microHead] : [];
+    SB.hidden = (canvas === cv || canvas === mcv) && !SB.side ? [stage, $('songHint'), microHint, microHead] : [];
     SB.hidden.forEach(el => { el.style.transition = reducedMotion() ? 'none' : 'opacity .3s ease'; el.style.opacity = 0; });
     if (src && !reducedMotion() && sbDisc.animate){
       if (SB.anim) SB.anim.cancel();
@@ -2559,7 +2578,7 @@
       g.drawImage(t.sbands.played, 0, 0, G.size, G.size); g.restore();
     }
     liveCircle = mine && isLive(t);
-    if (liveCircle) drawLiveScope(g, G); else if (S.scopeHotCv === cv) scopeGlow(g, G, scopeColors(t.album));
+    if (scopeOut(cv)) {} else if (liveCircle) drawLiveScope(g, G); else if (S.scopeHotCv === cv) scopeGlow(g, G, scopeColors(t.album));
     const step = t.dur > 240 ? 60 : t.dur > 90 ? 30 : 10, ticks = [];
     for (let s = step; s <= t.dur; s += step) ticks.push([ARC*s/t.dur, G.size < 480 && (s/step) % 2 ? null : fmt(s)]);   // 0:00 is the gap at 12 o'clock
     irisLabels(g, G, t.fmax, ticks, C);
@@ -2845,7 +2864,7 @@
     // The oscillogram for the same 20 seconds: here the signal itself, above and below zero
     const O = M.t.osc;
     liveCircle = isLive(M.t) && pf >= 0 && pf <= 1;
-    if (liveCircle) drawLiveScope(g, G, null, { ms: MICRO_LIVE_MS });
+    if (liveCircle && !scopeOut(mcv)) drawLiveScope(g, G, null, { ms: MICRO_LIVE_MS });
     else if (S.scopeHotCv === mcv) scopeGlow(g, G, scopeColors(M.t.album));
     else if (O){
       const c0 = Math.floor(t0*OCPS), nW = WIN*OCPS;
