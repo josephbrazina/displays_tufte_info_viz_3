@@ -70,6 +70,7 @@
   .legend{ display:flex; align-items:center; gap:.5rem; color:var(--faint); font-size:.8rem; margin-top:.8rem; }
   .legend .ramp{ width:120px; height:8px; }
   .legend .sw{ display:inline-block; width:10px; height:10px; margin:0 .3rem 0 .6rem; vertical-align:-1px; }
+  .legend .sw-scope{ width:13px; height:13px; vertical-align:-2px; }   /* a little larger, so its several colours read */
   .legend .lg-hint{ color:var(--faint); }
   #albumBands, #songBands{ margin-top:.35rem; color:var(--muted); display:block; }
   /* The key sits to the right of the title, so the circles below get the height */
@@ -1889,8 +1890,17 @@
     if (!al.bc || al.bcStops !== al.stops){ al.bc = BANDS.map(b => 'rgb(' + cmapWith(al.stops, b.pos).map(Math.round).join(',') + ')'); al.bcStops = al.stops; }
     return al.bc;
   }
+  // The legend square shows every colour of the album's oscillogram, laid out as the wave is:
+  // the darkest across the middle (the centre line), the lightest at the top and bottom (the loudest swings)
+  function scopeSwatch(al){
+    const P = scopeColors(al); if (!P.grad || P.grad.length < 2) return P.trace;
+    const stops = [];
+    P.grad.slice().reverse().forEach(([u, c]) => stops.push(c + ' ' + Math.round((0.5 - u/2)*100) + '%'));
+    P.grad.forEach(([u, c]) => stops.push(c + ' ' + Math.round((0.5 + u/2)*100) + '%'));
+    return 'linear-gradient(to bottom, ' + stops.join(', ') + ')';
+  }
   function bandLegendHtml(al){
-    return 'Centre: <span class="sw" style="background:' + scopeColors(al).trace + '"></span>oscilloscope <span class="lg-hint">(while playing, the live waveform: the last ' + LIVE_MS + ' ms of sound; otherwise loudness over the whole song)</span>';
+    return 'Centre: <span class="sw sw-scope" style="background:' + scopeSwatch(al) + '"></span>oscilloscope <span class="lg-hint">(while playing, the live waveform: the last ' + LIVE_MS + ' ms of sound; otherwise loudness over the whole song)</span>';
     const c = bandColors(al);
     return 'Waveform rings, inside out: ' + BANDS.map((b, i) => '<span class="sw" style="background:' + c[i] + '"></span>' + b.name + ' <span class="lg-hint">(' + b.hint + ')</span>').join(' ');
   }
