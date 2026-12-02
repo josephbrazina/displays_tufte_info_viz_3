@@ -279,15 +279,16 @@
   .lightbox:focus, .lightbox:focus-visible{ outline:none; }
   /* Comparing every song's oscillogram */
   .cmp-open{ text-align:left; color:var(--ink); text-decoration:underline; text-underline-offset:2px; }
-  .cmpbox{ border:0; padding:1.1rem 1.4rem 1.2rem; margin:auto; width:min(1240px, 94vw); max-width:none; max-height:92vh; background:var(--bg); color:var(--ink); border-radius:2px; box-shadow:0 18px 60px rgba(0,0,0,.35); overflow:hidden; display:none; flex-direction:column; }
+  .cmpbox{ border:0; padding:.55rem 1.1rem .7rem; margin:auto; width:98vw; max-width:none; max-height:96vh; background:var(--bg); color:var(--ink); border-radius:2px; box-shadow:0 18px 60px rgba(0,0,0,.35); overflow:hidden; display:none; flex-direction:column; }
   .cmpbox[open]{ display:flex; animation:cmpIn .22s ease both; }
   @keyframes cmpIn{ from{ opacity:0; transform:scale(.97); } }
   .cmpbox::backdrop{ background:rgba(24,22,18,.55); animation:lbFade .2s ease both; }
   .cmpbox:focus, .cmpbox:focus-visible{ outline:none; }
-  .cmp-head{ display:flex; align-items:flex-start; gap:1.5rem; flex:none; margin-bottom:.7rem; }
-  .cmp-head > div:first-child{ flex:1; min-width:0; }
-  .cmp-head h2{ margin:0; font-size:1.15rem; font-weight:600; }
-  .cmp-sub{ margin:.2rem 0 0; color:var(--muted); font-size:.82rem; }
+  /* a single slim header line, so the rows get the height */
+  .cmp-head{ display:flex; align-items:center; gap:1.2rem; flex:none; margin-bottom:.35rem; }
+  .cmp-head > div:first-child{ flex:1; min-width:0; display:flex; align-items:baseline; gap:.9rem; }
+  .cmp-head h2{ margin:0; font-size:1rem; font-weight:600; white-space:nowrap; }
+  .cmp-sub{ margin:0; color:var(--muted); font-size:.76rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
   .cmp-ctrl{ display:flex; align-items:center; gap:.3rem; flex:none; font-size:.8rem; }
   .cmp-ctrl .sb-lab{ color:var(--muted); margin:0 .3rem 0 0; }
   .cmp-ctrl button{ background:transparent; border:1px solid var(--line); color:var(--muted); border-radius:2px; padding:.15rem .55rem; font:inherit; font-size:.78rem; cursor:pointer; }
@@ -482,7 +483,7 @@
 </dialog>
 <dialog class="cmpbox" id="cmpBox" aria-labelledby="cmpTitle">
   <div class="cmp-head">
-    <div><h2 id="cmpTitle"></h2><p class="cmp-sub">Each row is one song’s oscillogram, all on the same loudness scale. The song playing runs live on its screen at the right. Click a row to play from that spot.</p></div>
+    <div><h2 id="cmpTitle"></h2><p class="cmp-sub">One loudness scale throughout · the playing song runs live at the right · click a row to play from there</p></div>
     <div class="cmp-ctrl"><span class="sb-lab">Time</span><button data-m="fill" aria-pressed="true">Each song fills the width</button><button data-m="same" aria-pressed="false">Same time scale</button></div>
     <button class="ghost" id="cmpClose" aria-label="Close comparison">Close</button>
   </div>
@@ -1262,12 +1263,13 @@
     const al = S.album; if (!al) return null;
     const tracks = al.tracks.filter(t => t.status === 'ready');
     const W = Math.round(cmpcv.parentElement.clientWidth), n = tracks.length;
-    const avail = Math.max(200, window.innerHeight*0.92 - cmpcv.parentElement.getBoundingClientRect().top + cmpBox.getBoundingClientRect().top - 40);
-    const rowH = Math.round(Math.max(34, Math.min(86, (avail - 26)/Math.max(1, n))));
-    const labW = Math.min(230, Math.round(W*0.2)), liveW = Math.min(170, Math.round(W*0.14)), durW = 46, gap = 12;
+    const avail = Math.max(200, window.innerHeight*0.96 - cmpcv.parentElement.getBoundingClientRect().top + cmpBox.getBoundingClientRect().top - 18);
+    const rowH = Math.round(Math.max(34, Math.min(120, (avail - 18)/Math.max(1, n))));
+    // the strips get as much of the width as possible: slim name and live columns
+    const labW = Math.min(190, Math.round(W*0.13)), liveW = Math.min(150, Math.round(W*0.1)), durW = 40, gap = 10;
     const x0 = labW + gap, x1 = W - durW - liveW - gap*2, lx0 = x1 + gap, lx1 = lx0 + liveW;
     const maxDur = Math.max(...tracks.map(t => t.dur));
-    return { al, tracks, W, H: 26 + n*rowH, rowH, labW, x0, x1, lx0, lx1, maxDur, top: 26 };
+    return { al, tracks, W, H: 18 + n*rowH, rowH, labW, x0, x1, lx0, lx1, maxDur, top: 18 };
   }
   function cmpSize(){
     const L = CMP.L = cmpLayout(); if (!L) return;
@@ -1285,12 +1287,12 @@
     g.font = '10px ' + FONT; g.fillStyle = C.muted; g.textBaseline = 'middle'; g.textAlign = 'center';
     if (CMP.mode === 'same'){
       const step = L.maxDur > 600 ? 120 : L.maxDur > 240 ? 60 : L.maxDur > 90 ? 30 : 10;
-      for (let s0 = 0; s0 <= L.maxDur; s0 += step){ const x = L.x0 + s0/L.maxDur*sw; g.fillText(fmt(s0), x, 10); g.fillStyle = C.line; g.fillRect(x, 18, 1, L.H - 18); g.fillStyle = C.muted; }
+      for (let s0 = 0; s0 <= L.maxDur; s0 += step){ const x = L.x0 + s0/L.maxDur*sw; g.fillText(fmt(s0), x, 7); g.fillStyle = C.line; g.fillRect(x, 14, 1, L.H - 14); g.fillStyle = C.muted; }
     } else {
-      [0, 0.25, 0.5, 0.75, 1].forEach(u => { const x = L.x0 + u*sw; g.fillText(Math.round(u*100) + '%', x, 10); g.fillStyle = C.line; g.fillRect(x, 18, 1, L.H - 18); g.fillStyle = C.muted; });
+      [0, 0.25, 0.5, 0.75, 1].forEach(u => { const x = L.x0 + u*sw; g.fillText(Math.round(u*100) + '%', x, 7); g.fillStyle = C.line; g.fillRect(x, 14, 1, L.H - 14); g.fillStyle = C.muted; });
     }
-    g.textAlign = 'left'; g.fillText(CMP.mode === 'same' ? 'time' : 'through each song', 0, 10);
-    g.textAlign = 'center'; g.fillText('live', (L.lx0 + L.lx1)/2, 10);
+    g.textAlign = 'left'; g.fillText(CMP.mode === 'same' ? 'time' : 'through each song', 0, 7);
+    g.textAlign = 'center'; g.fillText('live', (L.lx0 + L.lx1)/2, 7);
     L.tracks.forEach((t, i) => {
       const y = L.top + i*L.rowH, cy = y + L.rowH/2, hh = L.rowH*0.42, Pt = scopeColors(t.album);
       // label
