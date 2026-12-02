@@ -53,9 +53,8 @@
   .ghost:hover{ color:var(--ink); }
   .linkish{ background:none; border:0; padding:0; font:inherit; color:var(--muted); text-decoration:underline; text-underline-offset:2px; cursor:pointer; }
   #plot:focus-visible{ outline:none; }
-  /* the irisgrams, covers and album names show no focus ring: it read as a stray black box or circle */
-  .plot:focus, .tplot:focus, .strip:focus, .open:focus, .zoomable:focus{ outline:none; }
-  .ghost:focus-visible, .play:focus-visible, .linkish:focus-visible{ outline:2px solid var(--ink); outline-offset:3px; }
+  #plot:focus-visible #cv{ outline:2px solid var(--ink); outline-offset:-4px; border-radius:50%; }   /* a ring round the song, not a box round the page */
+  .ghost:focus-visible, .play:focus-visible, .plot:focus-visible, .tplot:focus-visible, .strip:focus-visible, .linkish:focus-visible, .open:focus-visible{ outline:2px solid var(--ink); outline-offset:3px; }
 
   .drop{
     display:flex; flex-direction:column; align-items:flex-start; gap:.75rem;
@@ -275,20 +274,20 @@
   .howto-p{ margin:0; font-size:.9rem; line-height:1.5; color:var(--ink); max-width:62ch; }
   /* Enlarged album cover: centred over a dimmed page */
   .zoomable{ cursor:zoom-in; }
+  .zoomable:focus-visible{ outline:2px solid var(--ink); outline-offset:2px; }
   .lightbox{ border:0; padding:0; margin:auto; background:transparent; max-width:none; max-height:none; overflow:visible; cursor:zoom-out; }
   .lightbox:focus, .lightbox:focus-visible{ outline:none; }
   /* Comparing every song's oscillogram */
   .cmp-open{ text-align:left; color:var(--ink); text-decoration:underline; text-underline-offset:2px; }
-  .cmpbox{ border:0; padding:.55rem 1.1rem .7rem; margin:auto; width:98vw; max-width:none; max-height:96vh; background:var(--bg); color:var(--ink); border-radius:2px; box-shadow:0 18px 60px rgba(0,0,0,.35); overflow:hidden; display:none; flex-direction:column; }
+  .cmpbox{ border:0; padding:1.1rem 1.4rem 1.2rem; margin:auto; width:min(1240px, 94vw); max-width:none; max-height:92vh; background:var(--bg); color:var(--ink); border-radius:2px; box-shadow:0 18px 60px rgba(0,0,0,.35); overflow:hidden; display:none; flex-direction:column; }
   .cmpbox[open]{ display:flex; animation:cmpIn .22s ease both; }
   @keyframes cmpIn{ from{ opacity:0; transform:scale(.97); } }
   .cmpbox::backdrop{ background:rgba(24,22,18,.55); animation:lbFade .2s ease both; }
   .cmpbox:focus, .cmpbox:focus-visible{ outline:none; }
-  /* a single slim header line, so the rows get the height */
-  .cmp-head{ display:flex; align-items:center; gap:1.2rem; flex:none; margin-bottom:.35rem; }
-  .cmp-head > div:first-child{ flex:1; min-width:0; display:flex; align-items:baseline; gap:.9rem; }
-  .cmp-head h2{ margin:0; font-size:1rem; font-weight:600; white-space:nowrap; }
-  .cmp-sub{ margin:0; color:var(--muted); font-size:.76rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  .cmp-head{ display:flex; align-items:flex-start; gap:1.5rem; flex:none; margin-bottom:.7rem; }
+  .cmp-head > div:first-child{ flex:1; min-width:0; }
+  .cmp-head h2{ margin:0; font-size:1.15rem; font-weight:600; }
+  .cmp-sub{ margin:.2rem 0 0; color:var(--muted); font-size:.82rem; }
   .cmp-ctrl{ display:flex; align-items:center; gap:.3rem; flex:none; font-size:.8rem; }
   .cmp-ctrl .sb-lab{ color:var(--muted); margin:0 .3rem 0 0; }
   .cmp-ctrl button{ background:transparent; border:1px solid var(--line); color:var(--muted); border-radius:2px; padding:.15rem .55rem; font:inherit; font-size:.78rem; cursor:pointer; }
@@ -304,9 +303,6 @@
   .sb-disc{ margin:0 auto; border-radius:50%; box-shadow:0 18px 60px rgba(0,0,0,.4); transform-origin:0 0; will-change:transform; }
   #sbcv{ display:block; border-radius:50%; }
   .sb-cap{ margin:.8rem auto 0; display:flex; flex-direction:column; align-items:center; gap:.4rem; color:#f1efe9; font-size:.8rem; }
-  /* side by side: the controls hang below the circle in one row, free to be wider than it */
-  .scopebox.side .sb-cap{ position:absolute; left:50%; top:100%; width:max-content; max-width:96vw; transform:translateX(-50%); margin-top:.5rem; }
-  .scopebox.side .sb-ctrl{ flex-wrap:nowrap; }
   .sb-cap #sbTitle{ font-weight:600; font-size:.9rem; }
   .sb-ctrl{ display:flex; align-items:center; gap:.35rem; flex-wrap:wrap; justify-content:center; }
   .sb-lab{ color:rgba(241,239,233,.6); margin:0 .15rem 0 .7rem; }
@@ -330,7 +326,7 @@
   .lightbox::backdrop{ background:rgba(24,22,18,.55); animation:lbFade .2s ease both; }
   /* Always a square, centred crop (some cover files are not quite square); moved only with
      transform, never repainted, so it stays smooth however large the file is */
-  .lightbox img{ display:block; width:min(80vw, 80vh); height:min(80vw, 80vh); object-fit:contain;   /* sized to the picture's own shape in openCover */
+  .lightbox img{ display:block; width:min(80vw, 80vh); height:min(80vw, 80vh); aspect-ratio:1 / 1; object-fit:cover; object-position:50% 50%;
     box-shadow:0 18px 60px rgba(0,0,0,.35); transform-origin:0 0; will-change:transform; backface-visibility:hidden; }
   @keyframes lbFade{ from{ opacity:0; } }
   @media (prefers-reduced-motion: reduce){ .lightbox::backdrop{ animation:none; } }
@@ -486,7 +482,7 @@
 </dialog>
 <dialog class="cmpbox" id="cmpBox" aria-labelledby="cmpTitle">
   <div class="cmp-head">
-    <div><h2 id="cmpTitle"></h2><p class="cmp-sub">One loudness scale throughout · the playing song runs live at the right · click a row to play from there</p></div>
+    <div><h2 id="cmpTitle"></h2><p class="cmp-sub">Each row is one song’s oscillogram, all on the same loudness scale. The song playing runs live on its screen at the right. Click a row to play from that spot.</p></div>
     <div class="cmp-ctrl"><span class="sb-lab">Time</span><button data-m="fill" aria-pressed="true">Each song fills the width</button><button data-m="same" aria-pressed="false">Same time scale</button></div>
     <button class="ghost" id="cmpClose" aria-label="Close comparison">Close</button>
   </div>
@@ -1179,9 +1175,6 @@
   // The live trace: the actual waveform of the last few milliseconds, as a glowing line
   let liveCircle = false;   // true while drawing the lines of a circle whose scope is live
   const isLive = t => !!(t && S.live && S.play === t && S.live.t === t);
-  // While a close-up is open, the small screen it grew out of is left empty (it has moved into the
-  // close-up); the irisgram round it stays. It comes back as the close-up shrinks into place.
-  const scopeOut = canvas => !!(scopeBox.open && SB.from && SB.from.canvas === canvas && (SB.side || (canvas !== cv && canvas !== mcv)));
   function drawLiveScope(g, G, P, opt){
     opt = opt || {};
     const Sg = scopeG(G), hh = Sg.h/2, L = S.live; P = P || scopeColors(L.t.album);
@@ -1269,13 +1262,12 @@
     const al = S.album; if (!al) return null;
     const tracks = al.tracks.filter(t => t.status === 'ready');
     const W = Math.round(cmpcv.parentElement.clientWidth), n = tracks.length;
-    const avail = Math.max(200, window.innerHeight*0.96 - cmpcv.parentElement.getBoundingClientRect().top + cmpBox.getBoundingClientRect().top - 18);
-    const rowH = Math.round(Math.max(34, Math.min(120, (avail - 18)/Math.max(1, n))));
-    // the strips get as much of the width as possible: slim name and live columns
-    const labW = Math.min(190, Math.round(W*0.13)), liveW = Math.min(150, Math.round(W*0.1)), durW = 40, gap = 10;
+    const avail = Math.max(200, window.innerHeight*0.92 - cmpcv.parentElement.getBoundingClientRect().top + cmpBox.getBoundingClientRect().top - 40);
+    const rowH = Math.round(Math.max(34, Math.min(86, (avail - 26)/Math.max(1, n))));
+    const labW = Math.min(230, Math.round(W*0.2)), liveW = Math.min(170, Math.round(W*0.14)), durW = 46, gap = 12;
     const x0 = labW + gap, x1 = W - durW - liveW - gap*2, lx0 = x1 + gap, lx1 = lx0 + liveW;
     const maxDur = Math.max(...tracks.map(t => t.dur));
-    return { al, tracks, W, H: 18 + n*rowH, rowH, labW, x0, x1, lx0, lx1, maxDur, top: 18 };
+    return { al, tracks, W, H: 26 + n*rowH, rowH, labW, x0, x1, lx0, lx1, maxDur, top: 26 };
   }
   function cmpSize(){
     const L = CMP.L = cmpLayout(); if (!L) return;
@@ -1293,12 +1285,12 @@
     g.font = '10px ' + FONT; g.fillStyle = C.muted; g.textBaseline = 'middle'; g.textAlign = 'center';
     if (CMP.mode === 'same'){
       const step = L.maxDur > 600 ? 120 : L.maxDur > 240 ? 60 : L.maxDur > 90 ? 30 : 10;
-      for (let s0 = 0; s0 <= L.maxDur; s0 += step){ const x = L.x0 + s0/L.maxDur*sw; g.fillText(fmt(s0), x, 7); g.fillStyle = C.line; g.fillRect(x, 14, 1, L.H - 14); g.fillStyle = C.muted; }
+      for (let s0 = 0; s0 <= L.maxDur; s0 += step){ const x = L.x0 + s0/L.maxDur*sw; g.fillText(fmt(s0), x, 10); g.fillStyle = C.line; g.fillRect(x, 18, 1, L.H - 18); g.fillStyle = C.muted; }
     } else {
-      [0, 0.25, 0.5, 0.75, 1].forEach(u => { const x = L.x0 + u*sw; g.fillText(Math.round(u*100) + '%', x, 7); g.fillStyle = C.line; g.fillRect(x, 14, 1, L.H - 14); g.fillStyle = C.muted; });
+      [0, 0.25, 0.5, 0.75, 1].forEach(u => { const x = L.x0 + u*sw; g.fillText(Math.round(u*100) + '%', x, 10); g.fillStyle = C.line; g.fillRect(x, 18, 1, L.H - 18); g.fillStyle = C.muted; });
     }
-    g.textAlign = 'left'; g.fillText(CMP.mode === 'same' ? 'time' : 'through each song', 0, 7);
-    g.textAlign = 'center'; g.fillText('live', (L.lx0 + L.lx1)/2, 7);
+    g.textAlign = 'left'; g.fillText(CMP.mode === 'same' ? 'time' : 'through each song', 0, 10);
+    g.textAlign = 'center'; g.fillText('live', (L.lx0 + L.lx1)/2, 10);
     L.tracks.forEach((t, i) => {
       const y = L.top + i*L.rowH, cy = y + L.rowH/2, hh = L.rowH*0.42, Pt = scopeColors(t.album);
       // label
@@ -1477,45 +1469,19 @@
   function openScope(canvas, G){
     if (scopeBox.open) return;
     hideTip(); S.scopeHotCv = null; canvas.style.cursor = '';
-    // with the song and its 20 s close-up side by side, the pop-up is exactly the size of the circle it
-    // came from and sits right over it, so both circles stay in view and nothing half-overlaps
-    SB.side = (canvas === cv || canvas === mcv) && !!S.microOpen;
-    const cr = canvas.getBoundingClientRect();
-    const size = SB.side ? Math.ceil(cr.width) + 2 : Math.round(Math.min(innerWidth*0.82, innerHeight*0.7)), dpr = window.devicePixelRatio || 1;
+    const size = Math.round(Math.min(innerWidth*0.82, innerHeight*0.7)), dpr = window.devicePixelRatio || 1;
     SB.G = { size, cx: size/2, cy: size/2, R0: (size/2)/0.95 };   // the screen fills the whole disc
     SB.dpr = dpr; SB.from = { canvas, G }; SB.closing = false; SB.autoG = 0;
     SB.ms = canvas === mcv ? MICRO_LIVE_MS : LIVE_MS;   // opens at the timebase of the screen it came from
     sbcv.width = sbcv.height = Math.round(size*dpr); sbcv.style.width = sbcv.style.height = size + 'px';
     sbDisc.style.width = sbDisc.style.height = size + 'px';   // always a circle, whatever the width of the controls below
-        sbButtons();
-    scopeBox.style.translate = '';
-    // side by side: pinned so its disc sits exactly on the circle, whatever the controls below do
-    const sideStyle = SB.side ? { margin: '0', inset: 'auto', width: size + 'px', left: Math.round(cr.left + cr.width/2 - size/2) + 'px', top: Math.round(cr.top + cr.height/2 - size/2) + 'px' }
-                              : { margin: '', inset: '', width: '', left: '', top: '' };
-    Object.assign(scopeBox.style, sideStyle);
-    scopeBox.classList.toggle('side', SB.side);
-    $('sbCap').style.marginLeft = '';
+    sbButtons();
     scopeBox.showModal();
-    // in the song view the pop-up stays centred over the circle it came from (kept on screen)
-    if (canvas === cv || canvas === mcv){
-      const c = canvas.getBoundingClientRect(), d = sbDisc.getBoundingClientRect(), box = scopeBox.getBoundingClientRect();
-      let dx = (c.left + c.width/2) - (d.left + d.width/2), dy = 0;
-      if (SB.side) dx = 0;   // already pinned in place
-      else dx = Math.max(8 - box.left, Math.min(innerWidth - 8 - box.right, dx));
-      if (Math.abs(dx) > 1 || Math.abs(dy) > 1) scopeBox.style.translate = Math.round(dx) + 'px ' + Math.round(dy) + 'px';
-    }
     if (document.activeElement && scopeBox.contains(document.activeElement)) document.activeElement.blur();   // no focus box on opening
     drawScopeBig();
-    drawAll();   // empties the small screen it came from
-    if (SB.side){   // keep the hanging controls inside the window
-      const k = $('sbCap').getBoundingClientRect();
-      const nx = k.left < 8 ? 8 - k.left : k.right > innerWidth - 8 ? innerWidth - 8 - k.right : 0;
-      if (nx) $('sbCap').style.marginLeft = Math.round(nx) + 'px';
-    }
     const src = sbSource();
-    // in the song view the irisgram behind fades away (a big circle half over it looked poor);
-    // on the home page and the album view everything stays in place behind the pop-up
-    SB.hidden = (canvas === cv || canvas === mcv) && !SB.side ? [stage, $('songHint'), microHint, microHead] : [];
+    // the irisgram behind fades away, so nothing of it shows round the enlarged screen
+    SB.hidden = (canvas === cv || canvas === mcv) ? [stage, $('songHint'), microHint, microHead] : [canvas];
     SB.hidden.forEach(el => { el.style.transition = reducedMotion() ? 'none' : 'opacity .3s ease'; el.style.opacity = 0; });
     if (src && !reducedMotion() && sbDisc.animate){
       if (SB.anim) SB.anim.cancel();
@@ -1790,7 +1756,6 @@
     return out;
   }
   function glideSide(v, from){
-    v.classList.remove('enter');   // the gliding parts must not also fade in from blank
     const P = sideParts(v), moved = new Set(), easing = 'cubic-bezier(.65,0,.35,1)';
     for (const k in from){
       const el = P[k]; if (!el || el.hidden || !el.offsetWidth) continue;
@@ -1808,11 +1773,7 @@
       } else if (!c.contains(cv) && c.id !== 'grid') c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380, delay: 430, easing: 'ease', fill: 'backwards' });
     });
   }
-  function enter(el){
-    el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter');
-    // take the class off once it has played, or it replays (a flash) whenever the view is shown again
-    el.addEventListener('animationend', function done(e){ if (e.target === el){ el.classList.remove('enter'); el.removeEventListener('animationend', done); } });
-  }
+  function enter(el){ el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); }
 
   // Album → song: the other songs fade away while the chosen one slides to the centre
   function openSongAnimated(t){
@@ -2049,23 +2010,19 @@
     $('loadAll').textContent = f ? 'Load these albums' : 'Load every album';
     sizeCells();
   }
-  function setFocus(ar, fromHash){
+  function focusArtist(ar, fromHash){
+    // Albums shown both before and after the change glide between their small and large places
+    const prev = S.focus, next = ar || null;
+    const movers = S.view === 'overview' && !flyDone && !reducedMotion() && prev !== next && !(prev && next)
+      ? (prev || next).albums.filter(al => al.L && al.cv).map(al => ({ al, rect: al.cv.getBoundingClientRect(), G: al.L.G, img: copyCanvas(al.cv) }))
+      : null;
     S.focus = ar || null;
     if (!fromHash){
       const h = ar ? '#' + slug(ar.name) : ' ';
       try { history.replaceState(null, '', h === ' ' ? location.pathname + location.search : h); } catch(e){}
     }
-    applyFocus();
-  }
-  function focusArtist(ar, fromHash){
-    // Albums shown both before and after the change glide between their small and large places
-    const prev = S.focus, next = ar || null;
-    const movers = S.view === 'overview' && !flyDone && !reducedMotion() && prev !== next && !(prev && next)
-      ? (prev || next).albums.filter(al => al.L && al.cv).map(al => ({ al, rect: al.cv.getBoundingClientRect(), G: al.L.G, img: copyCanvas(al.cv),
-          thumb: al.thumb && !al.thumb.hidden ? al.thumb.getBoundingClientRect() : null }))
-      : null;
     if (S.view !== 'overview'){ resetMicro(); showView('overview'); }
-    setFocus(ar, fromHash);
+    applyFocus();
     window.scrollTo(0, 0);
     if (movers && movers.length) glideAlbums(movers, prev);
     if (ar) ar.albums.forEach(queueAlbum);   // their albums start loading right away
@@ -2074,12 +2031,7 @@
   // when returning to everyone, the other artists' rows fade in around them
   function glideAlbums(movers, prev){
     if (prev) S.artists.forEach(a => { if (a !== prev && a.row) enter(a.row); });
-    movers.forEach(m => {
-      m.al.cv.style.opacity = 0;
-      const head = m.al.cell.querySelector('.cell-head');
-      if (m.thumb){ enterAround(head, m.al.thumb); glideCover(m.al.thumb, m.thumb); }   // the cover glides with its album
-      else enter(head);
-    });
+    movers.forEach(m => { m.al.cv.style.opacity = 0; enter(m.al.cell.querySelector('.cell-head')); });
     animate(850, (g, p) => {
       const e = move(p), [cf, ov] = handoff(p);
       movers.forEach(m => {
@@ -2158,7 +2110,7 @@
     const playing = S.play && S.play.album === al ? al.bounds.find(b => b.t === S.play) : null;
     const a0 = playing ? playing.start/al.dur : 2, a1 = playing ? (playing.start + curTime())/al.dur : -1;
     liveCircle = !!(playing && isLive(S.play));
-    if (scopeOut(al.cv)) {} else if (liveCircle) drawLiveScope(g, G); else { drawScope(g, G, al.oW, envGet(al.opeak, al.orms), u => u >= a0 && u <= a1, scopeColors(al)); if (S.scopeHotCv === al.cv) scopeGlow(g, G, scopeColors(al)); }
+    if (liveCircle) drawLiveScope(g, G); else { drawScope(g, G, al.oW, envGet(al.opeak, al.orms), u => u >= a0 && u <= a1, scopeColors(al)); if (S.scopeHotCv === al.cv) scopeGlow(g, G, scopeColors(al)); }
     al.bounds.slice(0, -1).forEach(b => {   // gaps between songs, on the ring and on the scope
       radial(g, G, b.end/al.dur*arc, G.R0 - 0.5, G.R1 + 1, C.bg, 1.5);
       if (!liveCircle) scopeLine(g, G, b.end/al.dur, 'rgba(255,255,255,.22)', 1);
@@ -2174,7 +2126,6 @@
     // Snapshot the album's circle before leaving the overview, so its songs can be pulled out of it
     const from = S.view === 'overview' && al.status === 'ready' && al.bounds && al.L && !reducedMotion()
       ? { rect: al.cv.getBoundingClientRect(), G: al.L.G, img: copyCanvas(al.cv) } : null;
-    const thumbFrom = S.view === 'overview' && al.thumb && !al.thumb.hidden ? al.thumb.getBoundingClientRect() : null;
     cancelFly();
     S.album = al;
     $('albumTitle').textContent = al.name;
@@ -2191,7 +2142,6 @@
     sizeTiles();
     queueAlbum(al);
     if (from) pullOutSongs(al, from);
-    if (thumbFrom) glideCover($('albumCover'), thumbFrom);   // and grows up out of it on the way in
   }
   // Overview → album: each song's slice of the album circle lifts out, travels to its place in the
   // grid and opens into that song's own irisgram (the reverse of foldIntoAlbum)
@@ -2199,7 +2149,7 @@
     const songs = al.bounds.filter(b => b.t.L && b.t.cv && b.t.status === 'ready')
       .map(b => ({ b, img: b.t.cv, G: b.t.L.G }));   // each song's live grid drawing, as it will look
     if (!songs.length) return;
-    enterAround($('vAlbum'), al.coverUrl ? $('albumCover') : null);
+    enter($('vAlbum'));
     songs.forEach(o => o.b.t.cv.style.opacity = 0);
     animate(950, (g, p) => {
       const src = ringOf(from.rect, from.G), [cf, ov] = handoff(p);
@@ -2231,54 +2181,23 @@
       if (t.nameEl) { t.nameEl.textContent = t.title; t.nameEl.title = t.title; }
     });
   }
-  // Fade a view in, except along the path to `keep` (which glides instead): every sibling on the
-  // way down fades, so the kept element itself never dims
-  function enterAround(view, keep){
-    if (!keep || !view.contains(keep)){ enter(view); return; }
-    view.classList.remove('enter');
-    let n = keep;
-    while (n && n !== view){
-      const p = n.parentElement;
-      [...p.children].forEach(c => { if (c !== n) c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 550, easing: 'ease', fill: 'backwards' }); });
-      n = p;
-    }
-  }
-  // A cover moves between its large place in the album view and its small one on the home page:
-  // the destination cover is drawn over the source's spot and glides to its own
-  function glideCover(el, fromRect){
-    if (!el || el.hidden || !fromRect || !fromRect.width || reducedMotion() || !el.animate) return;
-    const b = el.getBoundingClientRect(); if (!b.width) return;
-    el.style.transformOrigin = '0 0';
-    el.animate([{ transform: 'translate(' + (fromRect.left - b.left) + 'px,' + (fromRect.top - b.top) + 'px) scale(' + (fromRect.width/b.width) + ',' + (fromRect.height/b.height) + ')' }, { transform: 'none' }],
-      { duration: 650, easing: 'cubic-bezier(.65,0,.35,1)' });
-    // keep the moving cover above the circles and labels it crosses
-    el.style.position = 'relative'; el.style.zIndex = 6;
-    setTimeout(() => { el.style.zIndex = ''; el.style.position = ''; }, 680);
-  }
-  // `focusTo` (an artist, or null for everyone) switches the home page's layout before anything moves,
-  // so the album and its cover travel straight to their final place
-  function backToOverview(focusTo){
+  function backToOverview(){
     const al = S.album;
-    const cur = S.view === 'album' ? $('vAlbum') : S.view === 'song' ? $('vSong') : null;
-    const cov = cur && sideParts(cur).cover;
-    const coverFrom = cov && !cov.hidden && cov.getBoundingClientRect().width ? cov.getBoundingClientRect() : null;
     // From the album view, snapshot every song so each can fold back into its slice of the album's circle
     const songs = S.view === 'album' && al && al.status === 'ready' && al.bounds && !reducedMotion()
       ? al.bounds.filter(b => b.t.L && b.t.cv && b.t.status === 'ready').map(b => ({ b, G: b.t.L.G, rect: b.t.cv.getBoundingClientRect(), img: copyCanvas(b.t.cv), arc: songArc(b.t) }))
       : null;
     cancelFly(); resetMicro(); hideTip();
     if (al) al.tracks.forEach(t => { t.base = null; t.sbase = null; });  // free memory
-    showView('overview');
-    if (focusTo !== undefined && focusTo !== S.focus) setFocus(focusTo); else sizeCells();
+    showView('overview'); sizeCells();
     if (al) al.stripBox.scrollIntoView({ block:'center' });
     if (al) al.stripBox.focus({ preventScroll:true });
-    if (songs && songs.length) foldIntoAlbum(al, songs, coverFrom ? al.thumb : null);
-    if (al && coverFrom) glideCover(al.thumb, coverFrom);   // the cover slides down into its small place
+    if (songs && songs.length) foldIntoAlbum(al, songs);
   }
   // Album → overview: each song's irisgram travels to the album's circle and closes up into the
   // arc it fills there, so the songs join end to end into the whole album again
-  function foldIntoAlbum(al, songs, keep){
-    enterAround($('vOverview'), keep);
+  function foldIntoAlbum(al, songs){
+    enter($('vOverview'));
     const alImg = al.L ? al.cv : null, alG = al.L && al.L.G;   // the album's live circle, as it will look
     al.cv.style.opacity = 0;
     animate(950, (g, p) => {
@@ -2412,7 +2331,7 @@
     const isPlay = S.play === t, pf = isPlay ? curTime()/t.dur : -1;
     liveCircle = isPlay && isLive(t);
     // the songs in album view stay clean: no scale or labels on their screens
-    if (scopeOut(t.cv)) {} else if (liveCircle) drawLiveScope(g, G, null, { bare: true }); else { drawScope(g, G, COLS, envGet(t.peak, t.rms), u => u <= pf, scopeColors(t.album)); if (S.scopeHotCv === t.cv) scopeGlow(g, G, scopeColors(t.album)); }
+    if (liveCircle) drawLiveScope(g, G, null, { bare: true }); else { drawScope(g, G, COLS, envGet(t.peak, t.rms), u => u <= pf, scopeColors(t.album)); if (S.scopeHotCv === t.cv) scopeGlow(g, G, scopeColors(t.album)); }
     if (t.phRaw){ const hot = nearPlayhead(t.phRaw.f, t.phRaw.r, phTile(t)); if (hot !== t.phHot){ t.phHot = hot; t.cv.style.cursor = hot ? 'pointer' : ''; if (t.hover) t.hover.f = t.phRaw.f; } }
     if (t.hover && !t.phHot) irisLine(g, G, t.hover.f, C, 1);
     if (isPlay) playheadLine(g, G, pf*arc, C, 2, t.phHot);
@@ -2578,7 +2497,7 @@
       g.drawImage(t.sbands.played, 0, 0, G.size, G.size); g.restore();
     }
     liveCircle = mine && isLive(t);
-    if (scopeOut(cv)) {} else if (liveCircle) drawLiveScope(g, G); else if (S.scopeHotCv === cv) scopeGlow(g, G, scopeColors(t.album));
+    if (liveCircle) drawLiveScope(g, G); else if (S.scopeHotCv === cv) scopeGlow(g, G, scopeColors(t.album));
     const step = t.dur > 240 ? 60 : t.dur > 90 ? 30 : 10, ticks = [];
     for (let s = step; s <= t.dur; s += step) ticks.push([ARC*s/t.dur, G.size < 480 && (s/step) % 2 ? null : fmt(s)]);   // 0:00 is the gap at 12 o'clock
     irisLabels(g, G, t.fmax, ticks, C);
@@ -2864,7 +2783,7 @@
     // The oscillogram for the same 20 seconds: here the signal itself, above and below zero
     const O = M.t.osc;
     liveCircle = isLive(M.t) && pf >= 0 && pf <= 1;
-    if (liveCircle && !scopeOut(mcv)) drawLiveScope(g, G, null, { ms: MICRO_LIVE_MS });
+    if (liveCircle) drawLiveScope(g, G, null, { ms: MICRO_LIVE_MS });
     else if (S.scopeHotCv === mcv) scopeGlow(g, G, scopeColors(M.t.album));
     else if (O){
       const c0 = Math.floor(t0*OCPS), nW = WIN*OCPS;
@@ -3024,8 +2943,8 @@
   // ---------- Events ----------
   $('loadAll').addEventListener('click', () => S.albums.forEach(queueAlbum));
   $('albumBack').addEventListener('click', backToOverview);
-  $('albumArtist').addEventListener('click', () => { backToOverview(S.album.artist); });
-  $('albumArtistBtn').addEventListener('click', () => { backToOverview(S.focus ? null : S.album.artist); });
+  $('albumArtist').addEventListener('click', () => { const al = S.album; backToOverview(); focusArtist(al.artist); });
+  $('albumArtistBtn').addEventListener('click', () => { const al = S.album; backToOverview(); focusArtist(S.focus ? null : al.artist); });
   window.addEventListener('hashchange', () => { if (S.artists.length) focusArtist(artistFromHash(), true); });
   $('songBack').addEventListener('click', backToAlbum);
   $('songHome').addEventListener('click', () => { resetMicro(); backToOverview(); });
@@ -3038,20 +2957,9 @@
   let coverFrom = null, coverAnim = null, coverClosing = false;
   const visibleRect = el => { if (!el || !el.isConnected) return null; const r = el.getBoundingClientRect(); return r.width && r.height && r.bottom > 0 && r.top < innerHeight ? r : null; };
   // the transform that puts the big cover exactly over a small one
-  // (the small covers are square crops of the middle, so a cover that is not square starts cropped
-  // the same way and opens out to its full shape: no stretching on the way)
   function overRect(r){
-    const b = lightImg.getBoundingClientRect(), sq = Math.min(b.width, b.height), k = r.width / sq;
-    const ix = (b.width - sq)/2, iy = (b.height - sq)/2;
-    return { transform: 'translate(' + (r.left + r.width/2 - b.left - k*b.width/2) + 'px,' + (r.top + r.height/2 - b.top - k*b.height/2) + 'px) scale(' + k + ')',
-             clipPath: 'inset(' + iy + 'px ' + ix + 'px)' };
-  }
-  const coverOpen = { transform: 'none', clipPath: 'inset(0px 0px)' };
-  // the enlarged cover keeps the picture's own shape, as large as fits in 80% of the window
-  function sizeCover(){
-    const nw = lightImg.naturalWidth || 1, nh = lightImg.naturalHeight || 1;
-    const k = Math.min(innerWidth*0.8/nw, innerHeight*0.8/nh);
-    lightImg.style.width = Math.round(nw*k) + 'px'; lightImg.style.height = Math.round(nh*k) + 'px';
+    const b = lightImg.getBoundingClientRect();
+    return 'translate(' + (r.left - b.left) + 'px,' + (r.top - b.top) + 'px) scale(' + (r.width / b.width) + ',' + (r.height / b.height) + ')';
   }
   let coverToken = 0;
   async function openCover(src, label, fromEl){
@@ -3064,11 +2972,10 @@
     // decode the full-size picture before anything moves, so the first frames never stall
     try { await lightImg.decode(); } catch (e){}
     if (tok !== coverToken) return;
-    sizeCover();
     lightbox.showModal();
     const r = visibleRect(coverFrom);
     if (r && !reducedMotion() && lightImg.animate){
-      coverAnim = lightImg.animate([overRect(r), coverOpen],
+      coverAnim = lightImg.animate([{ transform: overRect(r) }, { transform:'none' }],
         { duration:320, easing:'cubic-bezier(.2,.7,.2,1)' });
     }
   }
@@ -3078,7 +2985,7 @@
     if (!r || reducedMotion() || !lightImg.animate){ lightbox.close(); return; }
     coverClosing = true;
     if (coverAnim) coverAnim.cancel();
-    coverAnim = lightImg.animate([coverOpen, overRect(r)],
+    coverAnim = lightImg.animate([{ transform:'none' }, { transform: overRect(r) }],
       { duration:280, easing:'cubic-bezier(.4,0,.6,1)', fill:'forwards' });
     try { lightbox.animate([{ opacity:1 }, { opacity:0 }], { duration:280, easing:'ease', pseudoElement:'::backdrop', fill:'forwards' }); } catch (e){}
     coverAnim.onfinish = () => { lightbox.close(); coverAnim.cancel(); coverAnim = null; coverClosing = false; lightbox.getAnimations({ subtree:true }).forEach(a => a.cancel()); };
