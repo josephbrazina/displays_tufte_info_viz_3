@@ -1758,6 +1758,7 @@
     return out;
   }
   function glideSide(v, from){
+    v.classList.remove('enter');   // the gliding parts must not also fade in from blank
     const P = sideParts(v), moved = new Set(), easing = 'cubic-bezier(.65,0,.35,1)';
     for (const k in from){
       const el = P[k]; if (!el || el.hidden || !el.offsetWidth) continue;
@@ -1775,7 +1776,11 @@
       } else if (!c.contains(cv) && c.id !== 'grid') c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380, delay: 430, easing: 'ease', fill: 'backwards' });
     });
   }
-  function enter(el){ el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); }
+  function enter(el){
+    el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter');
+    // take the class off once it has played, or it replays (a flash) whenever the view is shown again
+    el.addEventListener('animationend', function done(e){ if (e.target === el){ el.classList.remove('enter'); el.removeEventListener('animationend', done); } });
+  }
 
   // Album → song: the other songs fade away while the chosen one slides to the centre
   function openSongAnimated(t){
@@ -2128,6 +2133,7 @@
     // Snapshot the album's circle before leaving the overview, so its songs can be pulled out of it
     const from = S.view === 'overview' && al.status === 'ready' && al.bounds && al.L && !reducedMotion()
       ? { rect: al.cv.getBoundingClientRect(), G: al.L.G, img: copyCanvas(al.cv) } : null;
+    const thumbFrom = S.view === 'overview' && al.thumb && !al.thumb.hidden ? al.thumb.getBoundingClientRect() : null;
     cancelFly();
     S.album = al;
     $('albumTitle').textContent = al.name;
@@ -2144,6 +2150,7 @@
     sizeTiles();
     queueAlbum(al);
     if (from) pullOutSongs(al, from);
+    if (thumbFrom) glideCover($('albumCover'), thumbFrom);   // and grows up out of it on the way in
   }
   // Overview → album: each song's slice of the album circle lifts out, travels to its place in the
   // grid and opens into that song's own irisgram (the reverse of foldIntoAlbum)
@@ -2151,7 +2158,7 @@
     const songs = al.bounds.filter(b => b.t.L && b.t.cv && b.t.status === 'ready')
       .map(b => ({ b, img: b.t.cv, G: b.t.L.G }));   // each song's live grid drawing, as it will look
     if (!songs.length) return;
-    enter($('vAlbum'));
+    enterAround($('vAlbum'), al.coverUrl ? $('albumCover') : null);
     songs.forEach(o => o.b.t.cv.style.opacity = 0);
     animate(950, (g, p) => {
       const src = ringOf(from.rect, from.G), [cf, ov] = handoff(p);
@@ -2183,8 +2190,33 @@
       if (t.nameEl) { t.nameEl.textContent = t.title; t.nameEl.title = t.title; }
     });
   }
+  // Fade a view in, except along the path to `keep` (which glides instead): every sibling on the
+  // way down fades, so the kept element itself never dims
+  function enterAround(view, keep){
+    if (!keep || !view.contains(keep)){ enter(view); return; }
+    view.classList.remove('enter');
+    let n = keep;
+    while (n && n !== view){
+      const p = n.parentElement;
+      [...p.children].forEach(c => { if (c !== n) c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 550, easing: 'ease', fill: 'backwards' }); });
+      n = p;
+    }
+  }
+  // A cover moves between its large place in the album view and its small one on the home page:
+  // the destination cover is drawn over the source's spot and glides to its own
+  function glideCover(el, fromRect){
+    if (!el || el.hidden || !fromRect || !fromRect.width || reducedMotion() || !el.animate) return;
+    const b = el.getBoundingClientRect(); if (!b.width) return;
+    el.style.transformOrigin = '0 0';
+    el.animate([{ transform: 'translate(' + (fromRect.left - b.left) + 'px,' + (fromRect.top - b.top) + 'px) scale(' + (fromRect.width/b.width) + ',' + (fromRect.height/b.height) + ')' }, { transform: 'none' }],
+      { duration: 650, easing: 'cubic-bezier(.65,0,.35,1)' });
+    // keep the moving cover above the circles and labels it crosses
+    el.style.position = 'relative'; el.style.zIndex = 6;
+    setTimeout(() => { el.style.zIndex = ''; el.style.position = ''; }, 680);
+  }
   function backToOverview(){
     const al = S.album;
+    const coverFrom = S.view === 'album' && !$('albumCover').hidden ? $('albumCover').getBoundingClientRect() : null;
     // From the album view, snapshot every song so each can fold back into its slice of the album's circle
     const songs = S.view === 'album' && al && al.status === 'ready' && al.bounds && !reducedMotion()
       ? al.bounds.filter(b => b.t.L && b.t.cv && b.t.status === 'ready').map(b => ({ b, G: b.t.L.G, rect: b.t.cv.getBoundingClientRect(), img: copyCanvas(b.t.cv), arc: songArc(b.t) }))
@@ -2194,12 +2226,13 @@
     showView('overview'); sizeCells();
     if (al) al.stripBox.scrollIntoView({ block:'center' });
     if (al) al.stripBox.focus({ preventScroll:true });
-    if (songs && songs.length) foldIntoAlbum(al, songs);
+    if (songs && songs.length) foldIntoAlbum(al, songs, coverFrom ? al.thumb : null);
+    if (al && coverFrom) glideCover(al.thumb, coverFrom);   // the cover slides down into its small place
   }
   // Album → overview: each song's irisgram travels to the album's circle and closes up into the
   // arc it fills there, so the songs join end to end into the whole album again
-  function foldIntoAlbum(al, songs){
-    enter($('vOverview'));
+  function foldIntoAlbum(al, songs, keep){
+    enterAround($('vOverview'), keep);
     const alImg = al.L ? al.cv : null, alG = al.L && al.L.G;   // the album's live circle, as it will look
     al.cv.style.opacity = 0;
     animate(950, (g, p) => {
