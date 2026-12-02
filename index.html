@@ -53,8 +53,9 @@
   .ghost:hover{ color:var(--ink); }
   .linkish{ background:none; border:0; padding:0; font:inherit; color:var(--muted); text-decoration:underline; text-underline-offset:2px; cursor:pointer; }
   #plot:focus-visible{ outline:none; }
-  #plot:focus-visible #cv{ outline:2px solid var(--ink); outline-offset:-4px; border-radius:50%; }   /* a ring round the song, not a box round the page */
-  .ghost:focus-visible, .play:focus-visible, .plot:focus-visible, .tplot:focus-visible, .strip:focus-visible, .linkish:focus-visible, .open:focus-visible{ outline:2px solid var(--ink); outline-offset:3px; }
+  /* the irisgrams, covers and album names show no focus ring: it read as a stray black box or circle */
+  .plot:focus, .tplot:focus, .strip:focus, .open:focus, .zoomable:focus{ outline:none; }
+  .ghost:focus-visible, .play:focus-visible, .linkish:focus-visible{ outline:2px solid var(--ink); outline-offset:3px; }
 
   .drop{
     display:flex; flex-direction:column; align-items:flex-start; gap:.75rem;
@@ -274,20 +275,20 @@
   .howto-p{ margin:0; font-size:.9rem; line-height:1.5; color:var(--ink); max-width:62ch; }
   /* Enlarged album cover: centred over a dimmed page */
   .zoomable{ cursor:zoom-in; }
-  .zoomable:focus-visible{ outline:2px solid var(--ink); outline-offset:2px; }
   .lightbox{ border:0; padding:0; margin:auto; background:transparent; max-width:none; max-height:none; overflow:visible; cursor:zoom-out; }
   .lightbox:focus, .lightbox:focus-visible{ outline:none; }
   /* Comparing every song's oscillogram */
   .cmp-open{ text-align:left; color:var(--ink); text-decoration:underline; text-underline-offset:2px; }
-  .cmpbox{ border:0; padding:1.1rem 1.4rem 1.2rem; margin:auto; width:min(1240px, 94vw); max-width:none; max-height:92vh; background:var(--bg); color:var(--ink); border-radius:2px; box-shadow:0 18px 60px rgba(0,0,0,.35); overflow:hidden; display:none; flex-direction:column; }
+  .cmpbox{ border:0; padding:.55rem 1.1rem .7rem; margin:auto; width:98vw; max-width:none; max-height:96vh; background:var(--bg); color:var(--ink); border-radius:2px; box-shadow:0 18px 60px rgba(0,0,0,.35); overflow:hidden; display:none; flex-direction:column; }
   .cmpbox[open]{ display:flex; animation:cmpIn .22s ease both; }
   @keyframes cmpIn{ from{ opacity:0; transform:scale(.97); } }
   .cmpbox::backdrop{ background:rgba(24,22,18,.55); animation:lbFade .2s ease both; }
   .cmpbox:focus, .cmpbox:focus-visible{ outline:none; }
-  .cmp-head{ display:flex; align-items:flex-start; gap:1.5rem; flex:none; margin-bottom:.7rem; }
-  .cmp-head > div:first-child{ flex:1; min-width:0; }
-  .cmp-head h2{ margin:0; font-size:1.15rem; font-weight:600; }
-  .cmp-sub{ margin:.2rem 0 0; color:var(--muted); font-size:.82rem; }
+  /* a single slim header line, so the rows get the height */
+  .cmp-head{ display:flex; align-items:center; gap:1.2rem; flex:none; margin-bottom:.35rem; }
+  .cmp-head > div:first-child{ flex:1; min-width:0; display:flex; align-items:baseline; gap:.9rem; }
+  .cmp-head h2{ margin:0; font-size:1rem; font-weight:600; white-space:nowrap; }
+  .cmp-sub{ margin:0; color:var(--muted); font-size:.76rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
   .cmp-ctrl{ display:flex; align-items:center; gap:.3rem; flex:none; font-size:.8rem; }
   .cmp-ctrl .sb-lab{ color:var(--muted); margin:0 .3rem 0 0; }
   .cmp-ctrl button{ background:transparent; border:1px solid var(--line); color:var(--muted); border-radius:2px; padding:.15rem .55rem; font:inherit; font-size:.78rem; cursor:pointer; }
@@ -482,7 +483,7 @@
 </dialog>
 <dialog class="cmpbox" id="cmpBox" aria-labelledby="cmpTitle">
   <div class="cmp-head">
-    <div><h2 id="cmpTitle"></h2><p class="cmp-sub">Each row is one song’s oscillogram, all on the same loudness scale. The song playing runs live on its screen at the right. Click a row to play from that spot.</p></div>
+    <div><h2 id="cmpTitle"></h2><p class="cmp-sub">One loudness scale throughout · the playing song runs live at the right · click a row to play from there</p></div>
     <div class="cmp-ctrl"><span class="sb-lab">Time</span><button data-m="fill" aria-pressed="true">Each song fills the width</button><button data-m="same" aria-pressed="false">Same time scale</button></div>
     <button class="ghost" id="cmpClose" aria-label="Close comparison">Close</button>
   </div>
@@ -1262,12 +1263,13 @@
     const al = S.album; if (!al) return null;
     const tracks = al.tracks.filter(t => t.status === 'ready');
     const W = Math.round(cmpcv.parentElement.clientWidth), n = tracks.length;
-    const avail = Math.max(200, window.innerHeight*0.92 - cmpcv.parentElement.getBoundingClientRect().top + cmpBox.getBoundingClientRect().top - 40);
-    const rowH = Math.round(Math.max(34, Math.min(86, (avail - 26)/Math.max(1, n))));
-    const labW = Math.min(230, Math.round(W*0.2)), liveW = Math.min(170, Math.round(W*0.14)), durW = 46, gap = 12;
+    const avail = Math.max(200, window.innerHeight*0.96 - cmpcv.parentElement.getBoundingClientRect().top + cmpBox.getBoundingClientRect().top - 18);
+    const rowH = Math.round(Math.max(34, Math.min(120, (avail - 18)/Math.max(1, n))));
+    // the strips get as much of the width as possible: slim name and live columns
+    const labW = Math.min(190, Math.round(W*0.13)), liveW = Math.min(150, Math.round(W*0.1)), durW = 40, gap = 10;
     const x0 = labW + gap, x1 = W - durW - liveW - gap*2, lx0 = x1 + gap, lx1 = lx0 + liveW;
     const maxDur = Math.max(...tracks.map(t => t.dur));
-    return { al, tracks, W, H: 26 + n*rowH, rowH, labW, x0, x1, lx0, lx1, maxDur, top: 26 };
+    return { al, tracks, W, H: 18 + n*rowH, rowH, labW, x0, x1, lx0, lx1, maxDur, top: 18 };
   }
   function cmpSize(){
     const L = CMP.L = cmpLayout(); if (!L) return;
@@ -1285,12 +1287,12 @@
     g.font = '10px ' + FONT; g.fillStyle = C.muted; g.textBaseline = 'middle'; g.textAlign = 'center';
     if (CMP.mode === 'same'){
       const step = L.maxDur > 600 ? 120 : L.maxDur > 240 ? 60 : L.maxDur > 90 ? 30 : 10;
-      for (let s0 = 0; s0 <= L.maxDur; s0 += step){ const x = L.x0 + s0/L.maxDur*sw; g.fillText(fmt(s0), x, 10); g.fillStyle = C.line; g.fillRect(x, 18, 1, L.H - 18); g.fillStyle = C.muted; }
+      for (let s0 = 0; s0 <= L.maxDur; s0 += step){ const x = L.x0 + s0/L.maxDur*sw; g.fillText(fmt(s0), x, 7); g.fillStyle = C.line; g.fillRect(x, 14, 1, L.H - 14); g.fillStyle = C.muted; }
     } else {
-      [0, 0.25, 0.5, 0.75, 1].forEach(u => { const x = L.x0 + u*sw; g.fillText(Math.round(u*100) + '%', x, 10); g.fillStyle = C.line; g.fillRect(x, 18, 1, L.H - 18); g.fillStyle = C.muted; });
+      [0, 0.25, 0.5, 0.75, 1].forEach(u => { const x = L.x0 + u*sw; g.fillText(Math.round(u*100) + '%', x, 7); g.fillStyle = C.line; g.fillRect(x, 14, 1, L.H - 14); g.fillStyle = C.muted; });
     }
-    g.textAlign = 'left'; g.fillText(CMP.mode === 'same' ? 'time' : 'through each song', 0, 10);
-    g.textAlign = 'center'; g.fillText('live', (L.lx0 + L.lx1)/2, 10);
+    g.textAlign = 'left'; g.fillText(CMP.mode === 'same' ? 'time' : 'through each song', 0, 7);
+    g.textAlign = 'center'; g.fillText('live', (L.lx0 + L.lx1)/2, 7);
     L.tracks.forEach((t, i) => {
       const y = L.top + i*L.rowH, cy = y + L.rowH/2, hh = L.rowH*0.42, Pt = scopeColors(t.album);
       // label
@@ -1756,6 +1758,7 @@
     return out;
   }
   function glideSide(v, from){
+    v.classList.remove('enter');   // the gliding parts must not also fade in from blank
     const P = sideParts(v), moved = new Set(), easing = 'cubic-bezier(.65,0,.35,1)';
     for (const k in from){
       const el = P[k]; if (!el || el.hidden || !el.offsetWidth) continue;
@@ -1773,7 +1776,11 @@
       } else if (!c.contains(cv) && c.id !== 'grid') c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380, delay: 430, easing: 'ease', fill: 'backwards' });
     });
   }
-  function enter(el){ el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); }
+  function enter(el){
+    el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter');
+    // take the class off once it has played, or it replays (a flash) whenever the view is shown again
+    el.addEventListener('animationend', function done(e){ if (e.target === el){ el.classList.remove('enter'); el.removeEventListener('animationend', done); } });
+  }
 
   // Album → song: the other songs fade away while the chosen one slides to the centre
   function openSongAnimated(t){
@@ -2010,19 +2017,23 @@
     $('loadAll').textContent = f ? 'Load these albums' : 'Load every album';
     sizeCells();
   }
-  function focusArtist(ar, fromHash){
-    // Albums shown both before and after the change glide between their small and large places
-    const prev = S.focus, next = ar || null;
-    const movers = S.view === 'overview' && !flyDone && !reducedMotion() && prev !== next && !(prev && next)
-      ? (prev || next).albums.filter(al => al.L && al.cv).map(al => ({ al, rect: al.cv.getBoundingClientRect(), G: al.L.G, img: copyCanvas(al.cv) }))
-      : null;
+  function setFocus(ar, fromHash){
     S.focus = ar || null;
     if (!fromHash){
       const h = ar ? '#' + slug(ar.name) : ' ';
       try { history.replaceState(null, '', h === ' ' ? location.pathname + location.search : h); } catch(e){}
     }
-    if (S.view !== 'overview'){ resetMicro(); showView('overview'); }
     applyFocus();
+  }
+  function focusArtist(ar, fromHash){
+    // Albums shown both before and after the change glide between their small and large places
+    const prev = S.focus, next = ar || null;
+    const movers = S.view === 'overview' && !flyDone && !reducedMotion() && prev !== next && !(prev && next)
+      ? (prev || next).albums.filter(al => al.L && al.cv).map(al => ({ al, rect: al.cv.getBoundingClientRect(), G: al.L.G, img: copyCanvas(al.cv),
+          thumb: al.thumb && !al.thumb.hidden ? al.thumb.getBoundingClientRect() : null }))
+      : null;
+    if (S.view !== 'overview'){ resetMicro(); showView('overview'); }
+    setFocus(ar, fromHash);
     window.scrollTo(0, 0);
     if (movers && movers.length) glideAlbums(movers, prev);
     if (ar) ar.albums.forEach(queueAlbum);   // their albums start loading right away
@@ -2031,7 +2042,12 @@
   // when returning to everyone, the other artists' rows fade in around them
   function glideAlbums(movers, prev){
     if (prev) S.artists.forEach(a => { if (a !== prev && a.row) enter(a.row); });
-    movers.forEach(m => { m.al.cv.style.opacity = 0; enter(m.al.cell.querySelector('.cell-head')); });
+    movers.forEach(m => {
+      m.al.cv.style.opacity = 0;
+      const head = m.al.cell.querySelector('.cell-head');
+      if (m.thumb){ enterAround(head, m.al.thumb); glideCover(m.al.thumb, m.thumb); }   // the cover glides with its album
+      else enter(head);
+    });
     animate(850, (g, p) => {
       const e = move(p), [cf, ov] = handoff(p);
       movers.forEach(m => {
@@ -2126,6 +2142,7 @@
     // Snapshot the album's circle before leaving the overview, so its songs can be pulled out of it
     const from = S.view === 'overview' && al.status === 'ready' && al.bounds && al.L && !reducedMotion()
       ? { rect: al.cv.getBoundingClientRect(), G: al.L.G, img: copyCanvas(al.cv) } : null;
+    const thumbFrom = S.view === 'overview' && al.thumb && !al.thumb.hidden ? al.thumb.getBoundingClientRect() : null;
     cancelFly();
     S.album = al;
     $('albumTitle').textContent = al.name;
@@ -2142,6 +2159,7 @@
     sizeTiles();
     queueAlbum(al);
     if (from) pullOutSongs(al, from);
+    if (thumbFrom) glideCover($('albumCover'), thumbFrom);   // and grows up out of it on the way in
   }
   // Overview → album: each song's slice of the album circle lifts out, travels to its place in the
   // grid and opens into that song's own irisgram (the reverse of foldIntoAlbum)
@@ -2149,7 +2167,7 @@
     const songs = al.bounds.filter(b => b.t.L && b.t.cv && b.t.status === 'ready')
       .map(b => ({ b, img: b.t.cv, G: b.t.L.G }));   // each song's live grid drawing, as it will look
     if (!songs.length) return;
-    enter($('vAlbum'));
+    enterAround($('vAlbum'), al.coverUrl ? $('albumCover') : null);
     songs.forEach(o => o.b.t.cv.style.opacity = 0);
     animate(950, (g, p) => {
       const src = ringOf(from.rect, from.G), [cf, ov] = handoff(p);
@@ -2181,23 +2199,54 @@
       if (t.nameEl) { t.nameEl.textContent = t.title; t.nameEl.title = t.title; }
     });
   }
-  function backToOverview(){
+  // Fade a view in, except along the path to `keep` (which glides instead): every sibling on the
+  // way down fades, so the kept element itself never dims
+  function enterAround(view, keep){
+    if (!keep || !view.contains(keep)){ enter(view); return; }
+    view.classList.remove('enter');
+    let n = keep;
+    while (n && n !== view){
+      const p = n.parentElement;
+      [...p.children].forEach(c => { if (c !== n) c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 550, easing: 'ease', fill: 'backwards' }); });
+      n = p;
+    }
+  }
+  // A cover moves between its large place in the album view and its small one on the home page:
+  // the destination cover is drawn over the source's spot and glides to its own
+  function glideCover(el, fromRect){
+    if (!el || el.hidden || !fromRect || !fromRect.width || reducedMotion() || !el.animate) return;
+    const b = el.getBoundingClientRect(); if (!b.width) return;
+    el.style.transformOrigin = '0 0';
+    el.animate([{ transform: 'translate(' + (fromRect.left - b.left) + 'px,' + (fromRect.top - b.top) + 'px) scale(' + (fromRect.width/b.width) + ',' + (fromRect.height/b.height) + ')' }, { transform: 'none' }],
+      { duration: 650, easing: 'cubic-bezier(.65,0,.35,1)' });
+    // keep the moving cover above the circles and labels it crosses
+    el.style.position = 'relative'; el.style.zIndex = 6;
+    setTimeout(() => { el.style.zIndex = ''; el.style.position = ''; }, 680);
+  }
+  // `focusTo` (an artist, or null for everyone) switches the home page's layout before anything moves,
+  // so the album and its cover travel straight to their final place
+  function backToOverview(focusTo){
     const al = S.album;
+    const cur = S.view === 'album' ? $('vAlbum') : S.view === 'song' ? $('vSong') : null;
+    const cov = cur && sideParts(cur).cover;
+    const coverFrom = cov && !cov.hidden && cov.getBoundingClientRect().width ? cov.getBoundingClientRect() : null;
     // From the album view, snapshot every song so each can fold back into its slice of the album's circle
     const songs = S.view === 'album' && al && al.status === 'ready' && al.bounds && !reducedMotion()
       ? al.bounds.filter(b => b.t.L && b.t.cv && b.t.status === 'ready').map(b => ({ b, G: b.t.L.G, rect: b.t.cv.getBoundingClientRect(), img: copyCanvas(b.t.cv), arc: songArc(b.t) }))
       : null;
     cancelFly(); resetMicro(); hideTip();
     if (al) al.tracks.forEach(t => { t.base = null; t.sbase = null; });  // free memory
-    showView('overview'); sizeCells();
+    showView('overview');
+    if (focusTo !== undefined && focusTo !== S.focus) setFocus(focusTo); else sizeCells();
     if (al) al.stripBox.scrollIntoView({ block:'center' });
     if (al) al.stripBox.focus({ preventScroll:true });
-    if (songs && songs.length) foldIntoAlbum(al, songs);
+    if (songs && songs.length) foldIntoAlbum(al, songs, coverFrom ? al.thumb : null);
+    if (al && coverFrom) glideCover(al.thumb, coverFrom);   // the cover slides down into its small place
   }
   // Album → overview: each song's irisgram travels to the album's circle and closes up into the
   // arc it fills there, so the songs join end to end into the whole album again
-  function foldIntoAlbum(al, songs){
-    enter($('vOverview'));
+  function foldIntoAlbum(al, songs, keep){
+    enterAround($('vOverview'), keep);
     const alImg = al.L ? al.cv : null, alG = al.L && al.L.G;   // the album's live circle, as it will look
     al.cv.style.opacity = 0;
     animate(950, (g, p) => {
@@ -2943,8 +2992,8 @@
   // ---------- Events ----------
   $('loadAll').addEventListener('click', () => S.albums.forEach(queueAlbum));
   $('albumBack').addEventListener('click', backToOverview);
-  $('albumArtist').addEventListener('click', () => { const al = S.album; backToOverview(); focusArtist(al.artist); });
-  $('albumArtistBtn').addEventListener('click', () => { const al = S.album; backToOverview(); focusArtist(S.focus ? null : al.artist); });
+  $('albumArtist').addEventListener('click', () => { backToOverview(S.album.artist); });
+  $('albumArtistBtn').addEventListener('click', () => { backToOverview(S.focus ? null : S.album.artist); });
   window.addEventListener('hashchange', () => { if (S.artists.length) focusArtist(artistFromHash(), true); });
   $('songBack').addEventListener('click', backToAlbum);
   $('songHome').addEventListener('click', () => { resetMicro(); backToOverview(); });
