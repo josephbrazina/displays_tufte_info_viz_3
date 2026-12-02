@@ -230,6 +230,25 @@
   .zoomable:focus-visible{ outline:2px solid var(--ink); outline-offset:2px; }
   .lightbox{ border:0; padding:0; margin:auto; background:transparent; max-width:none; max-height:none; overflow:visible; cursor:zoom-out; }
   .lightbox:focus, .lightbox:focus-visible{ outline:none; }
+  /* Comparing every song's oscillogram */
+  .cmp-open{ margin-left:auto; color:var(--ink); text-decoration:underline; text-underline-offset:2px; }
+  .cmpbox{ border:0; padding:1.1rem 1.4rem 1.2rem; margin:auto; width:min(1240px, 94vw); max-width:none; max-height:92vh; background:var(--bg); color:var(--ink); border-radius:2px; box-shadow:0 18px 60px rgba(0,0,0,.35); overflow:hidden; display:none; flex-direction:column; }
+  .cmpbox[open]{ display:flex; animation:cmpIn .22s ease both; }
+  @keyframes cmpIn{ from{ opacity:0; transform:scale(.97); } }
+  .cmpbox::backdrop{ background:rgba(24,22,18,.55); animation:lbFade .2s ease both; }
+  .cmpbox:focus, .cmpbox:focus-visible{ outline:none; }
+  .cmp-head{ display:flex; align-items:flex-start; gap:1.5rem; flex:none; margin-bottom:.7rem; }
+  .cmp-head > div:first-child{ flex:1; min-width:0; }
+  .cmp-head h2{ margin:0; font-size:1.15rem; font-weight:600; }
+  .cmp-sub{ margin:.2rem 0 0; color:var(--muted); font-size:.82rem; }
+  .cmp-ctrl{ display:flex; align-items:center; gap:.3rem; flex:none; font-size:.8rem; }
+  .cmp-ctrl .sb-lab{ color:var(--muted); margin:0 .3rem 0 0; }
+  .cmp-ctrl button{ background:transparent; border:1px solid var(--line); color:var(--muted); border-radius:2px; padding:.15rem .55rem; font:inherit; font-size:.78rem; cursor:pointer; }
+  .cmp-ctrl button:hover{ border-color:var(--ink); color:var(--ink); }
+  .cmp-ctrl button[aria-pressed="true"]{ background:var(--ink); border-color:var(--ink); color:var(--bg); }
+  .cmp-scroll{ overflow-y:auto; min-height:0; }
+  #cmpcv{ display:block; cursor:crosshair; }
+  @media (prefers-reduced-motion: reduce){ .cmpbox[open]{ animation:none; } }
   /* Enlarged oscilloscope */
   .scopebox{ border:0; padding:0; margin:auto; background:transparent; max-width:none; max-height:none; overflow:visible; }
   .scopebox:focus, .scopebox:focus-visible{ outline:none; }
@@ -324,7 +343,7 @@
 
   <!-- One album -->
   <section id="vAlbum" hidden>
-    <div class="crumbs"><button class="ghost" id="albumBack">Back to all albums</button><button class="ghost" id="albumArtistBtn"></button></div>
+    <div class="crumbs"><button class="ghost" id="albumBack">Back to all albums</button><button class="ghost" id="albumArtistBtn"></button><button class="ghost cmp-open" id="cmpOpen">Compare every song’s oscillogram</button></div>
     <div class="head-row">
       <img class="album-cover" id="albumCover" alt="" hidden>
       <div>
@@ -413,6 +432,14 @@
       <li>Steve Lacy. (2022). <i>Gemini rights</i> [Album]. L-M Records; RCA Records.</li>
       <li>Steve Lacy. (2026). <i>Oh yeah?</i> [Album]. RCA Records.</li>
   </ul>
+</dialog>
+<dialog class="cmpbox" id="cmpBox" aria-labelledby="cmpTitle">
+  <div class="cmp-head">
+    <div><h2 id="cmpTitle"></h2><p class="cmp-sub">Each row is one song’s oscillogram, all on the same loudness scale. The song playing runs live on its screen at the right. Click a row to play from that spot.</p></div>
+    <div class="cmp-ctrl"><span class="sb-lab">Time</span><button data-m="fill" aria-pressed="true">Each song fills the width</button><button data-m="same" aria-pressed="false">Same time scale</button></div>
+    <button class="ghost" id="cmpClose" aria-label="Close comparison">Close</button>
+  </div>
+  <div class="cmp-scroll"><canvas id="cmpcv"></canvas></div>
 </dialog>
 <dialog class="lightbox" id="lightbox" aria-label="Album cover"><img id="lightImg" alt=""></dialog>
 <dialog class="scopebox" id="scopeBox" aria-labelledby="sbTitle">
@@ -1178,31 +1205,180 @@
     }
     g.restore();
   }
+  // ---------- Comparing every song's oscillogram ----------
+  // Small multiples: one row per song, each its whole-length oscillogram stretched across the width
+  // (or all on one time scale), on one shared loudness scale. The playing song's row carries its
+  // live oscilloscope screen at the right.
+  const cmpBox = $('cmpBox'), cmpcv = $('cmpcv');
+  const CMP = { mode: 'fill', rows: [], hover: null };
+  function cmpLayout(){
+    const al = S.album; if (!al) return null;
+    const tracks = al.tracks.filter(t => t.status === 'ready');
+    const W = Math.round(cmpcv.parentElement.clientWidth), n = tracks.length;
+    const avail = Math.max(200, window.innerHeight*0.92 - cmpcv.parentElement.getBoundingClientRect().top + cmpBox.getBoundingClientRect().top - 40);
+    const rowH = Math.round(Math.max(34, Math.min(86, (avail - 26)/Math.max(1, n))));
+    const labW = Math.min(230, Math.round(W*0.2)), liveW = Math.min(170, Math.round(W*0.14)), durW = 46, gap = 12;
+    const x0 = labW + gap, x1 = W - durW - liveW - gap*2, lx0 = x1 + gap, lx1 = lx0 + liveW;
+    const maxDur = Math.max(...tracks.map(t => t.dur));
+    return { al, tracks, W, H: 26 + n*rowH, rowH, labW, x0, x1, lx0, lx1, maxDur, top: 26 };
+  }
+  function cmpSize(){
+    const L = CMP.L = cmpLayout(); if (!L) return;
+    const dpr = window.devicePixelRatio || 1; CMP.dpr = dpr;
+    cmpcv.width = Math.round(L.W*dpr); cmpcv.height = Math.round(L.H*dpr); cmpcv.style.width = L.W + 'px'; cmpcv.style.height = L.H + 'px';
+    CMP.base = null; drawCmp();
+  }
+  // the still part (strips, labels, grid) is drawn once per size and mode
+  function cmpBase(){
+    const L = CMP.L, dpr = CMP.dpr, C = colors(), P = scopeColors(L.al);
+    const c = document.createElement('canvas'); c.width = cmpcv.width; c.height = cmpcv.height;
+    const g = c.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0);
+    const sw = L.x1 - L.x0;
+    // time axis along the top
+    g.font = '10px ' + FONT; g.fillStyle = C.muted; g.textBaseline = 'middle'; g.textAlign = 'center';
+    if (CMP.mode === 'same'){
+      const step = L.maxDur > 600 ? 120 : L.maxDur > 240 ? 60 : L.maxDur > 90 ? 30 : 10;
+      for (let s0 = 0; s0 <= L.maxDur; s0 += step){ const x = L.x0 + s0/L.maxDur*sw; g.fillText(fmt(s0), x, 10); g.fillStyle = C.line; g.fillRect(x, 18, 1, L.H - 18); g.fillStyle = C.muted; }
+    } else {
+      [0, 0.25, 0.5, 0.75, 1].forEach(u => { const x = L.x0 + u*sw; g.fillText(Math.round(u*100) + '%', x, 10); g.fillStyle = C.line; g.fillRect(x, 18, 1, L.H - 18); g.fillStyle = C.muted; });
+    }
+    g.textAlign = 'left'; g.fillText(CMP.mode === 'same' ? 'time' : 'through each song', 0, 10);
+    g.textAlign = 'center'; g.fillText('live', (L.lx0 + L.lx1)/2, 10);
+    L.tracks.forEach((t, i) => {
+      const y = L.top + i*L.rowH, cy = y + L.rowH/2, hh = L.rowH*0.42, Pt = scopeColors(t.album);
+      // label
+      g.font = '500 12px ' + FONT; g.fillStyle = C.ink; g.textAlign = 'left';
+      let name = t.no + '  ' + t.title; while (name.length > 4 && g.measureText(name).width > L.labW - 13) name = name.slice(0, -2);
+      if (name !== t.no + '  ' + t.title) name = name.trimEnd() + '…';
+      g.fillText(name, 9, cy);
+      g.font = '11px ' + FONT; g.fillStyle = C.muted; g.textAlign = 'right'; g.fillText(fmt(t.dur), L.W, cy);
+      // strip
+      const sx1 = CMP.mode === 'same' ? L.x0 + t.dur/L.maxDur*sw : L.x1;
+      g.fillStyle = Pt.bg; g.fillRect(L.x0, y + 2, sx1 - L.x0, L.rowH - 4);
+      g.fillStyle = Pt.bg; g.fillRect(L.lx0, y + 2, L.lx1 - L.lx0, L.rowH - 4);
+      g.strokeStyle = 'rgba(255,255,255,.08)'; g.beginPath(); g.moveTo(L.lx0, cy); g.lineTo(L.lx1, cy); g.moveTo(L.x0, cy); g.lineTo(sx1, cy); g.stroke();
+      const w = Math.max(1, Math.round(sx1 - L.x0)), get = envGet(t.peak, t.rms), out = [0,0,0,0];
+      const E = new Path2D(), K = new Path2D();
+      for (let k = 0; k < w; k++){
+        const c0 = Math.floor(k/w*COLS), c1 = Math.max(c0 + 1, Math.floor((k+1)/w*COLS));
+        get(c0, c1, out); const x = L.x0 + k + 0.5;
+        E.moveTo(x, cy - out[1]*hh); E.lineTo(x, cy - out[0]*hh + 0.5);
+        if (out[3] > 0) { K.moveTo(x, cy - out[3]*hh); K.lineTo(x, cy - out[2]*hh + 0.5); }
+      }
+      const WG = Pt.grad ? waveGrad(g, { cy }, Pt, hh) : Pt.trace;
+      g.lineWidth = 1; g.strokeStyle = WG; g.globalAlpha = 0.85; g.stroke(E); g.globalAlpha = 1; g.stroke(K); g.globalAlpha = 1;
+    });
+    return c;
+  }
+  function drawCmp(){
+    if (!cmpBox.open || !CMP.L) return;
+    const L = CMP.L, dpr = CMP.dpr, g = cmpcv.getContext('2d'), C = colors();
+    if (!CMP.base || CMP.baseMode !== CMP.mode){ CMP.base = cmpBase(); CMP.baseMode = CMP.mode; }
+    g.setTransform(1,0,0,1,0,0); g.clearRect(0, 0, cmpcv.width, cmpcv.height); g.drawImage(CMP.base, 0, 0);
+    g.setTransform(dpr,0,0,dpr,0,0);
+    const sw = L.x1 - L.x0;
+    L.tracks.forEach((t, i) => {
+      const y = L.top + i*L.rowH, cy = y + L.rowH/2, hh = L.rowH*0.42, Pt = scopeColors(t.album);
+      const span = CMP.mode === 'same' ? t.dur/L.maxDur*sw : sw;
+      if (CMP.hover && CMP.hover.i === i){ g.fillStyle = 'rgba(0,0,0,.04)'; g.fillRect(0, y, L.W, L.rowH); g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1; g.beginPath(); g.moveTo(L.x0 + CMP.hover.u*span, y + 2); g.lineTo(L.x0 + CMP.hover.u*span, y + L.rowH - 2); g.stroke(); }
+      if (S.play !== t) return;
+      // the playing song: played part dimmed, playhead, bold label, and its live screen
+      const u = Math.min(1, curTime()/t.dur), px = L.x0 + u*span;
+      g.fillStyle = Pt.bg; g.globalAlpha = 0.55; g.fillRect(L.x0, y + 2, px - L.x0, L.rowH - 4); g.globalAlpha = 1;
+      g.strokeStyle = '#ffffff'; g.lineWidth = 2; g.beginPath(); g.moveTo(px, y + 1); g.lineTo(px, y + L.rowH - 1); g.stroke();
+      g.fillStyle = C.ink; g.fillRect(0, y + 4, 2, L.rowH - 8);
+      if (isLive(t)){
+        const T = liveTrace(LIVE_MS); if (!T) return;
+        let pk = 0; for (let k = T.start; k < T.start + T.span; k++){ const a = Math.abs(T.b[k]); if (a > pk) pk = a; }
+        const gain = Math.min(8, 0.9/Math.max(pk, 0.9/8)), lw = L.lx1 - L.lx0, path = new Path2D(), N = Math.round(lw*1.5);
+        for (let k = 0; k <= N; k++){ const v = T.b[T.start + Math.floor(k/N*(T.span - 1))]*gain, x = L.lx0 + k/N*lw, yy = cy - Math.max(-1, Math.min(1, v))*hh; if (k) path.lineTo(x, yy); else path.moveTo(x, yy); }
+        g.save(); g.beginPath(); g.rect(L.lx0, y + 2, lw, L.rowH - 4); g.clip();
+        const WG = Pt.grad ? waveGrad(g, { cy }, Pt, hh) : Pt.trace;
+        g.lineJoin = 'round'; g.strokeStyle = WG; g.globalAlpha = 0.35; g.lineWidth = 4; g.stroke(path); g.globalAlpha = 1; g.lineWidth = 1.4; g.stroke(path);
+        g.restore();
+        const lab = (S.playing ? 'LIVE' : 'HOLD') + ' · ×' + gain.toFixed(1);
+        g.font = '600 9px ' + FONT; g.textAlign = 'left'; g.textBaseline = 'top';
+        const lw2 = g.measureText(lab).width + 8; g.fillStyle = Pt.bg; g.globalAlpha = 0.85; g.fillRect(L.lx0 + 2, y + 3, lw2, 13); g.globalAlpha = 1;
+        g.fillStyle = Pt.label; g.fillText(lab, L.lx0 + 6, y + 5);
+      }
+    });
+  }
+  function cmpAt(e){
+    const L = CMP.L; if (!L) return null;
+    const b = cmpcv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, i = Math.floor((y - L.top)/L.rowH);
+    if (i < 0 || i >= L.tracks.length) return null;
+    const t = L.tracks[i], sw = L.x1 - L.x0, span = CMP.mode === 'same' ? t.dur/L.maxDur*sw : sw;
+    if (x >= L.lx0 && x <= L.lx1) return { i, t, live: true };
+    if (x < L.x0) return { i, t, at: 0, u: 0, label: true };
+    const u = (x - L.x0)/span; if (u < 0 || u > 1) return null;
+    return { i, t, u, at: u*t.dur };
+  }
+  function openCmp(){
+    if (!S.album || cmpBox.open) return;
+    hideTip(); CMP.hover = null;
+    $('cmpTitle').textContent = S.album.artist.name + ' · ' + S.album.name + ' · every song’s oscillogram';
+    cmpBox.showModal(); cmpSize();
+  }
+  $('cmpOpen').addEventListener('click', openCmp);
+  $('cmpClose').addEventListener('click', () => cmpBox.close());
+  cmpBox.addEventListener('click', e => { if (e.target === cmpBox) cmpBox.close(); });
+  cmpBox.addEventListener('close', () => { hideTip(); drawAll(); });
+  cmpBox.querySelectorAll('.cmp-ctrl button').forEach(b => b.addEventListener('click', () => {
+    CMP.mode = b.dataset.m; cmpBox.querySelectorAll('.cmp-ctrl button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); CMP.base = null; drawCmp();
+  }));
+  cmpcv.addEventListener('pointermove', e => {
+    const h = cmpAt(e); CMP.hover = h && !h.live && !h.label ? h : null;
+    if (!h) hideTip();
+    else if (h.live) showTip(e, h.t.no + '. ' + h.t.title, S.play === h.t ? 'its live waveform right now · click to play or pause' : 'click to play this song live here');
+    else if (h.label) showTip(e, h.t.no + '. ' + h.t.title, 'click to play from the start');
+    else { const c = Math.min(COLS - 1, Math.floor(h.u*COLS)); showTip(e, h.t.no + '. ' + h.t.title + ' · ' + fmt(h.at), 'peak level ' + Math.min(1, h.t.peak[c]).toFixed(2) + ' · click to play from here'); }
+    if (!S.playing) drawCmp();
+  });
+  cmpcv.addEventListener('pointerleave', () => { CMP.hover = null; hideTip(); if (!S.playing) drawCmp(); });
+  cmpcv.addEventListener('click', e => {
+    const h = cmpAt(e); if (!h) return;
+    if (h.live){ if (S.play === h.t) toggle(); else playTrack(h.t, 0); }
+    else playTrack(h.t, h.at);
+    drawCmp();
+  });
+  window.addEventListener('resize', () => { if (cmpBox.open) cmpSize(); });
+
   // ---------- Enlarged oscilloscope ----------
   const scopeBox = $('scopeBox'), sbcv = $('sbcv'), sbDisc = $('sbDisc');
   const SB = { ms: 30, gain: 'auto', autoG: 0, drag: null, from: null, closing: false, anim: null, pending: 0 };
   // Is the pointer on a live scope screen? (the circle's own canvas and geometry)
-  function onLiveScope(e, canvas, G, live){
-    if (!live || !G) return false;
+  function onLiveScope(e, canvas, G, ready){
+    if (!ready || !G) return false;
     const b = canvas.getBoundingClientRect(), k = b.width / G.size || 1, Sg = scopeG(G);
     const x = (e.clientX - b.left)/k, y = (e.clientY - b.top)/k;
     return (x - Sg.cx)**2 + (y - Sg.cy)**2 <= Sg.rs*Sg.rs;
   }
-  function scopeHover(e, canvas, G, live, redraw){
-    const on = onLiveScope(e, canvas, G, live);
+  function scopeHover(e, canvas, G, ready, redraw, live){
+    const on = onLiveScope(e, canvas, G, ready);
     if (on){
-      canvas.style.cursor = 'zoom-in'; showTip(e, 'Oscilloscope · click to enlarge', 'the live waveform, with adjustable time and amplitude');
+      canvas.style.cursor = 'zoom-in';
+      showTip(e, live ? 'Oscilloscope · click to enlarge' : 'Oscilloscope · click to play and enlarge', 'the live waveform, with adjustable time and amplitude');
       if (S.scopeHotCv !== canvas){ S.scopeHotCv = canvas; if (!S.playing && redraw) redraw(); }
       return true;
     }
     if (S.scopeHotCv === canvas){ S.scopeHotCv = null; canvas.style.cursor = ''; if (!S.playing && redraw) redraw(); }
     return false;
   }
-  // a click on a live screen opens it after a moment, so a double-click can still mean what it did
-  function scopeClick(e, canvas, G, live){
-    if (!onLiveScope(e, canvas, G, live)) return false;
+  // One click on a screen opens it (after a moment, so a double-click can still mean what it did).
+  // If that circle's song is not playing yet, it starts at once, so the screen opens live.
+  function scopeClick(e, canvas, G, ready, start){
+    if (!onLiveScope(e, canvas, G, ready)) return false;
+    if (start) start();
     clearTimeout(SB.pending); SB.pending = setTimeout(() => openScope(canvas, G), 260);
     return true;
+  }
+  // play a song (or carry on with it) for the screen being opened
+  const playFor = t => { if (!t || t.status !== 'ready') return; if (S.play !== t) playTrack(t, 0); else if (!S.playing) playTrack(t, S.offset); };
+  // the hover cue on a screen that is not live yet (live screens draw their own)
+  function scopeGlow(g, G, P){
+    const Sg = scopeG(G); g.save();
+    g.shadowColor = P.trace; g.shadowBlur = 14; g.strokeStyle = P.trace; g.globalAlpha = 0.9; g.lineWidth = 2;
+    g.beginPath(); g.arc(Sg.cx, Sg.cy, Sg.rs - 1, 0, TAU); g.stroke(); g.restore();
   }
   function cancelScopeOpen(){ clearTimeout(SB.pending); }
   function sbButtons(){
@@ -1244,7 +1420,7 @@
     return { x: b.left + Sg.cx*k, y: b.top + Sg.cy*k, r: Sg.rs*k };
   }
   function openScope(canvas, G){
-    if (scopeBox.open || !S.live) return;
+    if (scopeBox.open) return;
     hideTip(); S.scopeHotCv = null; canvas.style.cursor = '';
     const size = Math.round(Math.min(innerWidth*0.82, innerHeight*0.7)), dpr = window.devicePixelRatio || 1;
     SB.G = { size, cx: size/2, cy: size/2, R0: (size/2)/0.95 };   // the screen fills the whole disc
@@ -1702,13 +1878,13 @@
         al.loadBtn.addEventListener('click', () => queueAlbum(al));
         al.stripBox.setAttribute('aria-label', al.name + ' by ' + ar.name + '. Press Enter to open, Space to play.');
         al.cv.addEventListener('pointerdown', tapper(e => {
-          if (al.L && scopeClick(e, al.cv, al.L.G, !!(S.play && S.play.album === al && isLive(S.play)))) return;
+          if (al.L && scopeClick(e, al.cv, al.L.G, al.status === 'ready', () => playFor(S.play && S.play.album === al ? S.play : al.tracks.find(t => t.status === 'ready')))) return;
           const hit = stripHit(al, e); if (!hit) return;
           if (nearPlayhead(hit.f, hit.r, phAlbum(al))) playheadClick(); else playTrack(hit.t, hit.at);
         }, () => { hideTip(); openAlbum(al); }));
         al.cv.addEventListener('pointermove', e => {
           if (e.pointerType === 'touch') return;
-          if (al.L && scopeHover(e, al.cv, al.L.G, !!(S.play && S.play.album === al && isLive(S.play)), () => drawCell(al))){ al.hover = null; al.phRaw = null; al.phHot = false; return; }
+          if (al.L && scopeHover(e, al.cv, al.L.G, al.status === 'ready', () => drawCell(al), !!(S.play && S.play.album === al && isLive(S.play)))){ al.hover = null; al.phRaw = null; al.phHot = false; return; }
           al.hover = stripHit(al, e);
           const ph = phAlbum(al);
           al.phRaw = al.hover ? { f: al.hover.f, r: al.hover.r } : null;
@@ -1858,7 +2034,7 @@
     const playing = S.play && S.play.album === al ? al.bounds.find(b => b.t === S.play) : null;
     const a0 = playing ? playing.start/al.dur : 2, a1 = playing ? (playing.start + curTime())/al.dur : -1;
     liveCircle = !!(playing && isLive(S.play));
-    if (liveCircle) drawLiveScope(g, G); else drawScope(g, G, al.oW, envGet(al.opeak, al.orms), u => u >= a0 && u <= a1, scopeColors(al));
+    if (liveCircle) drawLiveScope(g, G); else { drawScope(g, G, al.oW, envGet(al.opeak, al.orms), u => u >= a0 && u <= a1, scopeColors(al)); if (S.scopeHotCv === al.cv) scopeGlow(g, G, scopeColors(al)); }
     al.bounds.slice(0, -1).forEach(b => {   // gaps between songs, on the ring and on the scope
       radial(g, G, b.end/al.dur*arc, G.R0 - 0.5, G.R1 + 1, C.bg, 1.5);
       if (!liveCircle) scopeLine(g, G, b.end/al.dur, 'rgba(255,255,255,.22)', 1);
@@ -1983,13 +2159,13 @@
         return { f: p.f, at: p.f / arc * t.dur, r: p.r };
       };
       t.cv.addEventListener('pointerdown', tapper(e => {
-        if (t.L && scopeClick(e, t.cv, t.L.G, isLive(t))) return;
+        if (t.L && scopeClick(e, t.cv, t.L.G, t.status === 'ready', () => playFor(t))) return;
         const h = hit(e); if (!h) return;
         if (nearPlayhead(h.f, h.r, phTile(t))) playheadClick(); else playTrack(t, h.at);
       }, () => { if (t.status === 'ready'){ hideTip(); openSongAnimated(t); } }));
       t.cv.addEventListener('pointermove', e => {
         if (e.pointerType === 'touch') return;
-        if (t.L && scopeHover(e, t.cv, t.L.G, isLive(t), () => drawTile(t))){ t.hover = null; t.phRaw = null; t.phHot = false; return; }
+        if (t.L && scopeHover(e, t.cv, t.L.G, t.status === 'ready', () => drawTile(t), isLive(t))){ t.hover = null; t.phRaw = null; t.phHot = false; return; }
         t.hover = hit(e);
         const ph = phTile(t);
         t.phRaw = t.hover ? { f: t.hover.f, r: t.hover.r } : null;
@@ -2067,7 +2243,7 @@
     const isPlay = S.play === t, pf = isPlay ? curTime()/t.dur : -1;
     liveCircle = isPlay && isLive(t);
     // the songs in album view stay clean: no scale or labels on their screens
-    if (liveCircle) drawLiveScope(g, G, null, { bare: true }); else drawScope(g, G, COLS, envGet(t.peak, t.rms), u => u <= pf, scopeColors(t.album));
+    if (liveCircle) drawLiveScope(g, G, null, { bare: true }); else { drawScope(g, G, COLS, envGet(t.peak, t.rms), u => u <= pf, scopeColors(t.album)); if (S.scopeHotCv === t.cv) scopeGlow(g, G, scopeColors(t.album)); }
     if (t.phRaw){ const hot = nearPlayhead(t.phRaw.f, t.phRaw.r, phTile(t)); if (hot !== t.phHot){ t.phHot = hot; t.cv.style.cursor = hot ? 'pointer' : ''; if (t.hover) t.hover.f = t.phRaw.f; } }
     if (t.hover && !t.phHot) irisLine(g, G, t.hover.f, C, 1);
     if (isPlay) playheadLine(g, G, pf*arc, C, 2, t.phHot);
@@ -2225,7 +2401,7 @@
       g.drawImage(t.sbands.played, 0, 0, G.size, G.size); g.restore();
     }
     liveCircle = mine && isLive(t);
-    if (liveCircle) drawLiveScope(g, G);
+    if (liveCircle) drawLiveScope(g, G); else if (S.scopeHotCv === cv) scopeGlow(g, G, scopeColors(t.album));
     const step = t.dur > 240 ? 60 : t.dur > 90 ? 30 : 10, ticks = [];
     for (let s = step; s <= t.dur; s += step) ticks.push([ARC*s/t.dur, G.size < 480 && (s/step) % 2 ? null : fmt(s)]);   // 0:00 is the gap at 12 o'clock
     irisLabels(g, G, t.fmax, ticks, C);
@@ -2512,6 +2688,7 @@
     const O = M.t.osc;
     liveCircle = isLive(M.t) && pf >= 0 && pf <= 1;
     if (liveCircle) drawLiveScope(g, G, null, { ms: MICRO_LIVE_MS });
+    else if (S.scopeHotCv === mcv) scopeGlow(g, G, scopeColors(M.t.album));
     else if (O){
       const c0 = Math.floor(t0*OCPS), nW = WIN*OCPS;
       drawScope(g, G, nW, (i0, i1, out) => {
@@ -2659,6 +2836,7 @@
   function tick(){
     liveFrame();
     if (scopeBox.open){ drawScopeBig(); updateBar(); if (S.playing) requestAnimationFrame(tick); else loopRunning = false; return; }
+    if (cmpBox.open){ drawCmp(); updateBar(); if (S.playing) requestAnimationFrame(tick); else loopRunning = false; return; }
     if (S.view === 'overview' && S.play) drawCell(S.play.album);
     else if (S.view === 'album' && S.play) drawTile(S.play);
     else if (S.view === 'song') drawSong();
@@ -2738,7 +2916,7 @@
 
   cv.addEventListener('pointerdown', tapper(
     e => {
-      if (S.layout && scopeClick(e, cv, S.layout.G, isLive(S.song))) return;
+      if (S.layout && scopeClick(e, cv, S.layout.G, true, () => playFor(S.song))) return;
       const h = songHit(e); if (!h) return;
       if (nearPlayhead(h.f, h.r, phSong())) playheadClick();
       else playTrack(S.song, h.at);
@@ -2747,7 +2925,7 @@
   ));
   cv.addEventListener('pointermove', e => {
     if (!S.layout || e.pointerType === 'touch') return;
-    if (scopeHover(e, cv, S.layout.G, isLive(S.song), drawSong)){ S.hover = null; S.hoverR = null; S.songRaw = null; S.phHot = false; return; }
+    if (scopeHover(e, cv, S.layout.G, true, drawSong, isLive(S.song))){ S.hover = null; S.hoverR = null; S.songRaw = null; S.phHot = false; return; }
     const h = songHit(e); S.hover = h ? h.f : null;
     const ph = phSong();
     S.songRaw = h ? { f: h.f, r: h.r } : null;
@@ -2770,7 +2948,7 @@
     return tt >= 0 && tt <= S.micro.t.dur ? tt : null;
   };
   mcv.addEventListener('pointerdown', tapper(e => {
-    if (S.mlayout && scopeClick(e, mcv, S.mlayout.G, !!(S.micro && isLive(S.micro.t)))) return;
+    if (S.mlayout && scopeClick(e, mcv, S.mlayout.G, !!S.micro, () => playFor(S.micro && S.micro.t))) return;
     const tt = microTime(e); if (tt === null) return;
     const p = microPolar(e);
     const onPh = nearPlayhead(p.f, p.r, phMicro());
@@ -2783,7 +2961,7 @@
   function microTip(){
     const pt = S.mhoverPt;
     if (!pt || !S.micro || !S.mlayout || !S.microOpen){ return; }
-    if (scopeHover(pt, mcv, S.mlayout.G, isLive(S.micro.t), drawSong)){ S.mhoverR = null; S.mphHot = false; return; }
+    if (scopeHover(pt, mcv, S.mlayout.G, true, drawSong, isLive(S.micro.t))){ S.mhoverR = null; S.mphHot = false; return; }
     const tt = microTime(pt), pp = microPolar(pt);
     S.mphHot = !!(tt !== null && nearPlayhead(pp.f, pp.r, phMicro()));
     mcv.style.cursor = S.mphHot ? 'pointer' : '';
@@ -2806,9 +2984,10 @@
 
   document.addEventListener('keydown', e => {
     const inControl = e.target.closest && e.target.closest('input, button, textarea, select');
+    if (cmpBox.open && e.key === ' '){ e.preventDefault(); toggle(); drawCmp(); return; }
     if (scopeBox.open && e.key === ' '){ e.preventDefault(); toggle(); drawScopeBig(); return; }   // play/pause keeps working over the scope
     if (scopeBox.open && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')){ e.preventDefault(); seekTo(curTime() + (e.key === 'ArrowRight' ? 5 : -5)); return; }
-    if (refs.open || howto.open || lightbox.open || scopeBox.open) return;   // the references box handles its own keys
+    if (refs.open || howto.open || lightbox.open || scopeBox.open || cmpBox.open) return;   // the references box handles its own keys
     if (e.key === 'Escape'){
       if (S.view === 'song'){ e.preventDefault(); if (S.microOpen) closeMicro(); else backToAlbum(); return; }
       if (S.view === 'album'){ e.preventDefault(); backToOverview(); return; }
