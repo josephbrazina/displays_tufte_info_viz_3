@@ -132,11 +132,11 @@
     main.fill .matrix:not(.focus) .artist-row h2{ display:flex; align-items:baseline; gap:.5rem; border-bottom:1px solid var(--line); padding-bottom:.3rem; }
     main.fill .matrix:not(.focus) .artist-row h2 .count{ display:inline; margin:0; }
     main.fill .matrix:not(.focus) .cell{ container-type:size; flex-direction:column; align-items:center; justify-content:center; gap:.3rem; }
-    main.fill .matrix:not(.focus) .strip{ flex:none; aspect-ratio:auto; max-width:none; min-height:0; width:min(100cqw, 100cqh - 4.4rem); height:min(100cqw, 100cqh - 4.4rem); }   /* room under it for a name up to three lines long */
+    main.fill .matrix:not(.focus) .strip{ flex:none; aspect-ratio:auto; max-width:none; min-height:0; width:min(100cqw, 100cqh - 2.7rem); height:min(100cqw, 100cqh - 2.7rem); }
     main.fill .matrix:not(.focus) .cell-head{ flex:none; flex-direction:row; align-items:center; justify-content:center; gap:.5rem; width:100%; }
     main.fill .matrix:not(.focus) .cell-head img{ width:2.3rem; height:2.3rem; }
     main.fill .matrix:not(.focus) .cell-head .t{ flex:0 1 auto; }
-    main.fill .matrix:not(.focus) .cell-head .t .open{ -webkit-line-clamp:3; font-size:.88rem; line-height:1.2; }   /* long names wrap rather than being cut off */
+    main.fill .matrix:not(.focus) .cell-head .t .open{ -webkit-line-clamp:1; font-size:.88rem; }
     main.fill .matrix:not(.focus) .cell-head .sub{ font-size:.74rem; margin-top:0; }
     body.fill{ padding-bottom:0; overflow:hidden; }
   }
