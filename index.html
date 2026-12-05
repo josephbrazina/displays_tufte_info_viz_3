@@ -1684,7 +1684,9 @@
     if (sub){ const s2 = document.createElement('span'); s2.className = 'tip-sub'; s2.textContent = sub; tip.appendChild(s2); }
     tip.hidden = false;
     const w = tip.offsetWidth, x = e.clientX + 14 + w > window.innerWidth ? e.clientX - 14 - w : e.clientX + 14;
-    tip.style.left = x + 'px'; tip.style.top = (e.clientY + 14) + 'px';
+    // below the pointer, or above it where there is no room below (the timeline at the foot of the window)
+    const h = tip.offsetHeight, y = e.clientY + 14 + h > window.innerHeight - 4 ? e.clientY - 14 - h : e.clientY + 14;
+    tip.style.left = x + 'px'; tip.style.top = y + 'px';
   }
   function hideTip(){ tip.hidden = true; }
 
@@ -3078,7 +3080,9 @@
     if (audio.readyState >= 1) setTime(at);
     else { S.awaitSeek = true; audio.addEventListener('loadedmetadata', () => { if (token === S.playToken) setTime(S.offset); }, { once:true }); }
     scopeTap(); if (S.ctx && S.ctx.state === 'suspended') S.ctx.resume();
-    if (!S.live || S.live.t !== t) S.live = null;   // a new song starts with an empty screen
+    // A new song: if a live screen was showing, it stays a live screen, holding a flat line until the
+    // new song's first sound arrives, instead of falling back for a moment to the whole oscillogram
+    if (!S.live || S.live.t !== t) S.live = S.live && S.abuf && S.ctx ? { t, raw: new Float32Array(S.abuf.length), sr: S.ctx.sampleRate } : null;
     const p = audio.play();
     if (p && p.catch) p.catch(e => { if (token === S.playToken && e.name !== 'AbortError'){ S.playing = false; refreshPlaying(); drawAll(); } });
     if (prev && prev !== t){ drawTile(prev); if (prev.album !== t.album) drawCell(prev.album); }
