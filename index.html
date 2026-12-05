@@ -1750,23 +1750,6 @@
     const k = R / G.R1; g.save(); g.beginPath(); g.arc(x, y, Math.max(0, G.R0 - 0.5)*k, 0, TAU); g.clip();
     drawSnap(g, img, G, x, y, R, alpha); g.restore();
   }
-  // The oscillogram travels like the ring does: the stretch [u0, u1] of an irisgram's screen
-  // (fractions of its time axis, left to right) is drawn across [c0, c1] of the flying circle's
-  // screen, squeezed or stretched to fit. A song's piece of the album's screen opens out into the
-  // song's whole screen, and the close-up's 20 seconds open out of the song's, as the rings do.
-  // Its edges run a little past the time axis, so a full span (-SCOPE_EPS…1+SCOPE_EPS) fills the disc.
-  const SCOPE_EPS = 1/1.72 - 0.5;
-  function drawScopeFan(g, img, G, x, y, R, u0, u1, c0, c1, alpha){
-    if (alpha <= 0 || c1 - c0 <= 1e-4) return;
-    const k = R / G.R1, Sg = scopeG(G), px = img.width / G.size;   // image pixels per layout unit
-    const dx0 = x + (Sg.x0 - Sg.cx + c0*Sg.w)*k, dx1 = x + (Sg.x0 - Sg.cx + c1*Sg.w)*k;
-    const top = y - Sg.rs*k, h = 2*Sg.rs*k;
-    g.save(); g.globalAlpha = alpha;
-    g.beginPath(); g.arc(x, y, Sg.rs*k, 0, TAU); g.clip();
-    const sx = Math.max(0, (Sg.x0 + u0*Sg.w)*px), sx1 = Math.min(img.width, (Sg.x0 + u1*Sg.w)*px);
-    if (sx1 - sx > 0.01) g.drawImage(img, sx, (Sg.cy - Sg.rs)*px, sx1 - sx, 2*Sg.rs*px, dx0, top, dx1 - dx0, h);
-    g.restore(); g.globalAlpha = 1;
-  }
   function drawFan(g, img, G, x, y, R, i0, i1, c0, c1, n, alpha){
     if (alpha <= 0) return;
     if (alpha < 1){ layerBox(g, alpha, x, y, R*(G.R1 + 1)/G.R1, lg => drawFan(lg, img, G, x, y, R, i0, i1, c0, c1, n, 1), 1); return; }
@@ -2212,7 +2195,7 @@
   function openAlbum(al){
     // Snapshot the album's circle before leaving the overview, so its songs can be pulled out of it
     const from = S.view === 'overview' && al.status === 'ready' && al.bounds && al.L && !reducedMotion()
-      ? { rect: al.cv.getBoundingClientRect(), G: al.L.G, img: copyCanvas(al.cv), live: !!(S.play && S.play.album === al && isLive(S.play)) } : null;
+      ? { rect: al.cv.getBoundingClientRect(), G: al.L.G, img: copyCanvas(al.cv) } : null;
     const thumbFrom = S.view === 'overview' && al.thumb && !al.thumb.hidden ? al.thumb.getBoundingClientRect() : null;
     cancelFly();
     S.album = al;
@@ -2253,12 +2236,7 @@
         layerBox(g, ov, x, y, R, lg => {
           drawFan(lg, o.img, o.G, x, y, R, 0, ARC, c0, c1, 48, 1);
           drawFan(lg, from.img, from.G, x, y, R, d0, d1, c0, c1, 48, albumA);
-          if (from.live) drawCentre(lg, o.img, o.G, x, y, R, clamp01((e - 0.25)/0.55));   // a live screen is not a timeline to cut up
-          else {   // the song's stretch of the album's screen opens out into the song's own screen
-            const s0 = lerp(d0, -SCOPE_EPS, e), s1 = lerp(d1, 1 + SCOPE_EPS, e);
-            drawScopeFan(lg, o.img, o.G, x, y, R, -SCOPE_EPS, 1 + SCOPE_EPS, s0, s1, 1);
-            drawScopeFan(lg, from.img, from.G, x, y, R, d0, d1, s0, s1, albumA);
-          }
+          drawCentre(lg, o.img, o.G, x, y, R, clamp01((e - 0.25)/0.55));
         }, 0);
       });
     }, () => songs.forEach(o => { o.b.t.cv.style.opacity = ''; }));
@@ -2309,7 +2287,7 @@
     const coverFrom = cov && !cov.hidden && cov.getBoundingClientRect().width ? cov.getBoundingClientRect() : null;
     // From the album view, snapshot every song so each can fold back into its slice of the album's circle
     const songs = S.view === 'album' && al && al.status === 'ready' && al.bounds && !reducedMotion()
-      ? al.bounds.filter(b => b.t.L && b.t.cv && b.t.status === 'ready').map(b => ({ b, G: b.t.L.G, rect: b.t.cv.getBoundingClientRect(), img: copyCanvas(b.t.cv), arc: songArc(b.t), live: isLive(b.t) }))
+      ? al.bounds.filter(b => b.t.L && b.t.cv && b.t.status === 'ready').map(b => ({ b, G: b.t.L.G, rect: b.t.cv.getBoundingClientRect(), img: copyCanvas(b.t.cv), arc: songArc(b.t) }))
       : null;
     cancelFly(); resetMicro(); hideTip();
     if (al) al.tracks.forEach(t => { t.base = null; t.sbase = null; });  // free memory
@@ -2325,7 +2303,6 @@
   function foldIntoAlbum(al, songs, keep){
     enterAround($('vOverview'), keep);
     const alImg = al.L ? al.cv : null, alG = al.L && al.L.G;   // the album's live circle, as it will look
-    const albumLive = !!(S.play && S.play.album === al && isLive(S.play));
     al.cv.style.opacity = 0;
     animate(950, (g, p) => {
       if (!al.L) return;
@@ -2341,12 +2318,7 @@
         layerBox(g, ov, x, y, R, lg => {
           if (alImg) drawFan(lg, alImg, alG, x, y, R, d0, d1, c0, c1, 48, 1);
           drawFan(lg, o.img, o.G, x, y, R, 0, ARC, c0, c1, 48, songA);
-          if (o.live || albumLive || !alImg) drawCentre(lg, o.img, o.G, x, y, R, 1 - clamp01(e/0.55));
-          else {   // the song's screen closes up into its stretch of the album's screen
-            const s0 = lerp(-SCOPE_EPS, d0, e), s1 = lerp(1 + SCOPE_EPS, d1, e);
-            drawScopeFan(lg, alImg, alG, x, y, R, d0, d1, s0, s1, 1);
-            drawScopeFan(lg, o.img, o.G, x, y, R, -SCOPE_EPS, 1 + SCOPE_EPS, s0, s1, songA);
-          }
+          drawCentre(lg, o.img, o.G, x, y, R, 1 - clamp01(e/0.55));
         }, 0);
       });
     }, () => { al.cv.style.opacity = ''; drawCell(al); });
@@ -2679,7 +2651,7 @@
     if (S.song !== t || S.view !== 'song') return;
     if (S.openingMicro) return;   // a pull-out is already being prepared
     // The song exactly as it looks now, so the slice can leave it pixel for pixel
-    const snap = { img: copyCanvas(cv), G: S.layout.G, live: isLive(t) };
+    const snap = { img: copyCanvas(cv), G: S.layout.G };
     if (!S.micro || S.micro.t !== t){
       const sr = cur.buf.sampleRate, fmax = Math.min(FMAX, sr/2), ratio = fmax / FMIN, total = Math.ceil(t.dur * MCPS);
       const P = microPool(total);
@@ -2764,12 +2736,7 @@
       layerBox(g, over, x, y, R, lg => {
         drawFan(lg, mcv, Gm, x, y, R, 0, ARC, c0, c1, 90, 1);
         drawFan(lg, snap.img, snap.G, x, y, R, fs0, fs1, c0, c1, 90, songA);
-        if (snap.live) drawCentre(lg, mcv, Gm, x, y, R, clamp01((e - 0.25)/0.55));   // the close-up's scope grows in with it
-        else {   // the song's screen gives up its 20 seconds, which open out into the close-up's screen
-          const u0 = (c - WIN/2)/t.dur, u1 = (c + WIN/2)/t.dur, s0 = lerp(u0, -SCOPE_EPS, e), s1 = lerp(u1, 1 + SCOPE_EPS, e);
-          drawScopeFan(lg, mcv, Gm, x, y, R, -SCOPE_EPS, 1 + SCOPE_EPS, s0, s1, 1);
-          drawScopeFan(lg, snap.img, snap.G, x, y, R, u0, u1, s0, s1, songA);
-        }
+        drawCentre(lg, mcv, Gm, x, y, R, clamp01((e - 0.25)/0.55));   // the close-up's scope grows in with it
       }, 0);
     }, () => { M.frozen = false; if (S.fly === F){ S.fly = null; mcv.style.opacity = $('microX').style.opacity = ''; drawSong(); } });
   }
@@ -2814,7 +2781,7 @@
     S.microOpen = false; S.fly = null; S.mhoverPt = null; S.mhoverR = null; hideTip();
     if (canFly){
       // the whole song exactly as it will look with the slice back in place, to land on
-      drawSong(); var home = { img: copyCanvas(cv), G: S.layout.G }, homeLive = isLive(t);
+      drawSong(); var home = { img: copyCanvas(cv), G: S.layout.G };
     }
     microEl.hidden = true; microHead.hidden = true; microHint.hidden = true; $('songHint').hidden = false;
     stageAnim(); applyStage(); drawSong();
@@ -2835,12 +2802,7 @@
       layerBox(g, over, x, y, R, lg => {
         drawFan(lg, home.img, home.G, x, y, R, fs0, fs1, c0, c1, 90, 1);
         drawFan(lg, mcv, from.G, x, y, R, 0, ARC, c0, c1, 90, closeA);
-        if (homeLive) drawCentre(lg, mcv, from.G, x, y, R, 1 - clamp01(e/0.55));
-        else {   // the close-up's screen folds back into its 20 seconds of the song's screen
-          const u0 = (c - WIN/2)/t.dur, u1 = (c + WIN/2)/t.dur, s0 = lerp(-SCOPE_EPS, u0, e), s1 = lerp(1 + SCOPE_EPS, u1, e);
-          drawScopeFan(lg, home.img, home.G, x, y, R, u0, u1, s0, s1, 1);
-          drawScopeFan(lg, mcv, from.G, x, y, R, -SCOPE_EPS, 1 + SCOPE_EPS, s0, s1, closeA);
-        }
+        drawCentre(lg, mcv, from.G, x, y, R, 1 - clamp01(e/0.55));
       }, 0);
     }, () => {
       if (S.closing === Z) S.closing = null;
