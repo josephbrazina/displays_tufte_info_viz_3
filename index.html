@@ -2054,18 +2054,21 @@
         al.loadBtn.addEventListener('click', () => queueAlbum(al));
         al.stripBox.setAttribute('aria-label', al.name + ' by ' + ar.name + '. Press Enter to open, Space to play.');
         al.cv.addEventListener('pointerdown', tapper(e => {
-          if (al.L && scopeClick(e, al.cv, al.L.G, al.status === 'ready', () => playFor(S.play && S.play.album === al ? S.play : al.tracks.find(t => t.status === 'ready')))) return;
+          // only a live screen opens large; an album that is not playing shows its songs on its screen, so a
+          // click there plays the song under the pointer from that moment, as a click on the ring does
+          if (al.L && albumLive(al) && scopeClick(e, al.cv, al.L.G, al.status === 'ready', () => playFor(S.play))) return;
           const hit = stripHit(al, e); if (!hit) return;
           if (nearPlayhead(hit.f, hit.r, phAlbum(al))) playheadClick(); else playTrack(hit.t, hit.at);
         }, () => { hideTip(); openAlbum(al); }));
         al.cv.addEventListener('pointermove', e => {
           if (e.pointerType === 'touch') return;
-          if (al.L && scopeHover(e, al.cv, al.L.G, al.status === 'ready', () => drawCell(al), !!(S.play && S.play.album === al && isLive(S.play)))){ al.hover = null; al.phRaw = null; al.phHot = false; return; }
+          if (al.L && albumLive(al) && scopeHover(e, al.cv, al.L.G, al.status === 'ready', () => drawCell(al), true)){ al.hover = null; al.phRaw = null; al.phHot = false; return; }
           al.hover = stripHit(al, e);
           const ph = phAlbum(al);
           al.phRaw = al.hover ? { f: al.hover.f, r: al.hover.r } : null;
           al.phHot = !!(al.hover && nearPlayhead(al.hover.f, al.hover.r, ph)); al.cv.style.cursor = al.phHot ? 'pointer' : '';
           if (al.phHot){ al.hover.f = ph; phTip(e, S.play.no + '. ' + S.play.title + ' · double-click to open the album'); }
+          else if (al.hover && al.hover.scope) showTip(e, al.hover.t.no + '. ' + al.hover.t.title + ', ' + fmt(al.hover.at), 'click to play this song from here');
           else if (al.hover) showTip(e, al.hover.t.no + '. ' + al.hover.t.title + ', ' + fmt(al.hover.at)); else hideTip();
           drawCell(al);
         });
@@ -2193,12 +2196,13 @@
   const phSong = () => S.song && S.play === S.song && S.song.dur ? curTime()/S.song.dur*ARC : null;
   const phMicro = () => S.micro && S.play === S.micro.t ? (curTime() - (S.micro.center - WIN/2))/WIN*ARC : null;
 
+  const albumLive = al => !!(S.play && S.play.album === al && isLive(S.play));   // its screen shows the live waveform
   function stripHit(al, e){
     if (al.status !== 'ready' || !al.bounds || !al.L) return null;
     const G = al.L.G, arc = albumArc(al), sc = scopeHit(e, al.cv, G, arc, !!(S.play && S.play.album === al && isLive(S.play))), p = sc || polarAt(e, al.cv, G);
     if (!sc && (p.f > arc || p.r < G.R0 - 4 || p.r > G.R1 + 6)) return null;
     const time = p.f / arc * al.dur, b = al.bounds.find(b => time <= b.end) || al.bounds[al.bounds.length-1];
-    return { t:b.t, at: time - b.start, f: p.f, r: p.r };
+    return { t:b.t, at: time - b.start, f: p.f, r: p.r, scope: !!sc };
   }
   function drawCell(al){
     if (!al || !al.L || S.view !== 'overview') return;
