@@ -118,7 +118,7 @@
   /* On a full-size screen the whole matrix fits without scrolling */
   @media (min-width: 900px) and (min-height: 560px){
     main.fill{ height:100vh; height:100dvh; display:flex; flex-direction:column; padding:.75rem clamp(1.5rem, 2.5vw, 3rem) .5rem; }
-    main.fill{ padding-bottom:4.1rem !important; }   /* room for the player bar is kept from the start, so nothing shrinks when a song begins */
+    main.fill{ padding-bottom:5.2rem !important; }   /* room for the player bar is kept from the start, so nothing shrinks when a song begins */
     main.fill #vOverview{ flex:1; min-height:0; display:flex; flex-direction:column; }
     main.fill .status:empty{ display:none; }
     main.fill .status{ margin:.4rem 0 0; min-height:0; }
@@ -192,7 +192,10 @@
   /* Song names wrap in full instead of being cut off: number, name and length flow as one line of text */
   .tile h3{ display:block; overflow-wrap:anywhere; }
   .tile .no{ display:inline-block; min-width:0; margin-right:.4em; }
-  .tile .name{ overflow:visible; white-space:normal; }
+  .tile .name{ overflow:visible; white-space:normal; cursor:pointer; }
+  .tile .name:hover{ text-decoration:underline; text-underline-offset:2px; }
+  .tile .name:focus{ outline:none; }
+  .tile .name:focus-visible{ outline:2px solid var(--ink); outline-offset:2px; }
   .tile .dur{ margin-left:.45em; white-space:nowrap; }
   /* Fitted grid: labels use the full column width; circles are centred under them and sit on a
      common line in each row, so a long name only makes its own row taller */
@@ -359,6 +362,15 @@
   .bar-cover{ width:2.5rem; height:2.5rem; aspect-ratio:1 / 1; object-fit:cover; object-position:50% 50%; flex:none; }
   .bar .now{ display:flex; flex-direction:column; min-width:0; line-height:1.3; font-size:.9rem; }
   .bar #barTitle{ font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  /* the timeline: a full-width row of its own beneath the song's name and cover */
+  .bar{ flex-wrap:wrap; row-gap:.15rem; }
+  .bar-seek{ flex:0 0 100%; order:10; position:relative; height:14px; cursor:pointer; touch-action:none; }
+  .bar-seek::before{ content:""; position:absolute; left:0; right:0; top:6px; height:2px; background:var(--line); border-radius:1px; }
+  .bar-fill{ position:absolute; left:0; top:6px; height:2px; width:0; background:var(--ink); border-radius:1px; }
+  .bar-knob{ position:absolute; top:2px; width:10px; height:10px; margin-left:-5px; left:0; border-radius:50%; background:var(--ink); transition:transform .1s; }
+  .bar-seek:hover .bar-knob, .bar-seek.dragging .bar-knob{ transform:scale(1.3); }
+  .bar-seek:focus{ outline:none; }
+  .bar-seek:focus-visible{ outline:2px solid var(--ink); outline-offset:2px; border-radius:2px; }
   .bar .clock{ color:var(--muted); font-size:.8rem; font-variant-numeric:tabular-nums; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 </style>
 </head>
@@ -518,6 +530,7 @@
   </button>
   <img class="bar-cover" id="barCover" alt="" hidden>
   <div class="now"><span id="barTitle"></span><span class="clock"><span id="now">0:00</span> of <span id="total">0:00</span><span id="barWhere"></span></span></div>
+  <div class="bar-seek" id="barSeek" role="slider" tabindex="0" aria-label="Position in the song" aria-valuemin="0"><div class="bar-fill" id="barFill"></div><div class="bar-knob" id="barKnob"></div></div>
 </div>
 
 <script>
@@ -2402,6 +2415,11 @@
       t.playBtn = li.querySelector('.tplay');
       t.playBtn.addEventListener('click', e => { e.stopPropagation(); if (t.status !== 'ready') return; if (S.play === t) toggle(); else playTrack(t, 0); });
       t.li = li; t.nameEl = li.querySelector('.name'); t.cv = li.querySelector('canvas'); t.box = li.querySelector('.tplot'); t.durEl = li.querySelector('.dur');
+      // the song's name opens it, as a double-click on its circle does
+      t.nameEl.setAttribute('role', 'link'); t.nameEl.tabIndex = 0;
+      const openByName = () => { if (t.status === 'ready'){ hideTip(); openSongAnimated(t); } };
+      t.nameEl.addEventListener('click', e => { e.stopPropagation(); openByName(); });
+      t.nameEl.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); e.stopPropagation(); openByName(); } });
       t.box.setAttribute('aria-label', t.no + '. ' + t.title + '. Press Enter to enlarge, Space to play.');
       const hit = e => {
         if (t.status !== 'ready' || !t.L) return null;
@@ -2440,7 +2458,7 @@
   function fitGridOnce(){
     const grid = $('grid'), n = S.album.tracks.length;
     const W = grid.clientWidth, top = grid.getBoundingClientRect().top + window.scrollY;
-    const H = window.innerHeight - top - 64 - 12;   // leave room for the player bar
+    const H = window.innerHeight - top - 82 - 12;   // leave room for the player bar and its timeline
     const gx = 14, gy = 12;                          // gaps between columns and rows (tight, so wide rows lose little to gaps)
     const heads = S.album.tracks.map(t => t.li && t.li.querySelector('h3'));
     grid.classList.add('fit'); grid.style.height = ''; grid.style.alignContent = '';
@@ -2592,7 +2610,7 @@
     const top = plot.getBoundingClientRect().top + window.scrollY;
     const hv = $('songHint'); if (!hv.hidden && hv.offsetHeight) S.hintH = hv.offsetHeight;
     const below = side ? 0 : (S.hintH || 22) + 12;   // one line of hint below the circle (none when the hints are in the side column)
-    const reserve = below + 24 + 64;   // hint text and the player bar (always reserved, so the song never jumps in size)
+    const reserve = below + 24 + 82;   // hint text and the player bar (always reserved, so the song never jumps in size)
     const size = Math.round(Math.max(240, Math.min(w, window.innerHeight - top - reserve)));
     const dpr = window.devicePixelRatio || 1;
     cv.width = cv.height = Math.round(size*dpr); cv.style.width = cv.style.height = size + 'px';
@@ -2843,7 +2861,7 @@
   // Hiding the close-up slides the whole song back to the centre
   // Hiding the close-up: the 20 seconds fold back up and fly home into their place in the whole
   // song, which slides back to the centre to meet them (the pull-out in reverse)
-  function closeMicro(){
+  function closeMicro(then){
     cancelFly();
     const M = S.micro, t = S.song;
     const canFly = M && t && M.t === t && S.mlayout && S.layout && !reducedMotion() && !microEl.hidden;
@@ -2856,7 +2874,7 @@
     }
     microEl.hidden = true; microHead.hidden = true; microHint.hidden = true; $('songHint').hidden = false;
     stageAnim(); applyStage(); drawSong();
-    if (!canFly){ S.micro = null; return; }
+    if (!canFly){ S.micro = null; if (then) then(); return; }
     const fs0 = ARC*(c - WIN/2)/t.dur, fs1 = ARC*(c + WIN/2)/t.dur;
     const Z = S.closing = { t, p:0, f0:fs0, f1:fs1 };
     animate(MICRO_FLY, (g, p) => {
@@ -2879,6 +2897,8 @@
       if (S.closing === Z) S.closing = null;
       if (S.micro === M && !S.microOpen) S.micro = null;
       drawSong();
+      // only once the slice has landed: a fold cut short by another step does not lead anywhere
+      if (then && Z.p >= 1 && S.view === 'song') then();
     });
   }
   // Precompute, for every pixel of the ring, where it falls in the window (0–1) and which frequency row it shows
@@ -3103,6 +3123,10 @@
     const bc = $('barCover');
     if (t.album.coverUrl){ if (bc.getAttribute('src') !== t.album.coverUrl) bc.src = t.album.coverUrl; bc.hidden = false; } else bc.hidden = true;
     icon.setAttribute('d', S.playing ? 'M6 4.5h4v15H6zM14 4.5h4v15h-4z' : 'M7 4.5v15l13-7.5z');
+    const at = S.barDrag != null ? S.barDrag : curTime(), u = t.dur ? Math.max(0, Math.min(1, at/t.dur)) : 0;
+    $('barFill').style.width = (u*100) + '%'; $('barKnob').style.left = (u*100) + '%';
+    if (S.barDrag != null) $('now').textContent = fmt(at);
+    const sk = $('barSeek'); sk.setAttribute('aria-valuemax', Math.round(t.dur || 0)); sk.setAttribute('aria-valuenow', Math.round(at)); sk.setAttribute('aria-valuetext', fmt(at) + ' of ' + fmt(t.dur));
     $('play').setAttribute('aria-label', S.playing ? 'Pause' : 'Play');
   }
   function drawAll(){
@@ -3138,8 +3162,12 @@
   $('albumArtistBtn').addEventListener('click', () => { backToOverview(S.focus ? null : S.album.artist); });
   window.addEventListener('hashchange', () => { if (S.artists.length) focusArtist(artistFromHash(), true); });
   $('songBack').addEventListener('click', backToAlbum);
-  $('songHome').addEventListener('click', () => { resetMicro(); backToOverview(); });
-  $('microX').addEventListener('click', closeMicro);
+  // With the close-up open, it folds back into the whole song first, then the song goes home
+  $('songHome').addEventListener('click', () => {
+    if (S.microOpen && !reducedMotion()) closeMicro(() => { paceEnd = -1e9; backToOverview(); });   // a planned second step, so it plays at full length
+    else { resetMicro(); backToOverview(); }
+  });
+  $('microX').addEventListener('click', () => closeMicro());   // no argument: the click event is not a next step
   const refs = $('refs');
   document.querySelectorAll('.refs-open').forEach(b => b.addEventListener('click', () => refs.showModal()));
   // Album covers enlarge when clicked
@@ -3210,6 +3238,20 @@
   $('refsClose').addEventListener('click', () => refs.close());
   refs.addEventListener('click', e => { if (e.target === refs) refs.close(); });   // click outside the box closes it
   $('play').addEventListener('click', toggle);
+  // The player bar's timeline: click or drag to move through the playing song
+  (() => {
+    const sk = $('barSeek');
+    const atX = e => { const b = sk.getBoundingClientRect(), t = S.play; return t ? Math.max(0, Math.min(1, (e.clientX - b.left)/b.width))*t.dur : 0; };
+    sk.addEventListener('pointerdown', e => { if (!S.play) return; e.preventDefault(); sk.setPointerCapture(e.pointerId); sk.classList.add('dragging'); S.barDrag = atX(e); updateBar(); });
+    sk.addEventListener('pointermove', e => {
+      if (S.barDrag != null){ S.barDrag = atX(e); updateBar(); }
+      else if (S.play && e.pointerType !== 'touch') showTip(e, fmt(atX(e)), 'click or drag to move here');
+    });
+    sk.addEventListener('pointerleave', () => { if (S.barDrag == null) hideTip(); });
+    const end = e => { if (S.barDrag == null) return; const at = atX(e); S.barDrag = null; sk.classList.remove('dragging'); hideTip(); seekTo(at); drawAll(); };
+    sk.addEventListener('pointerup', end);
+    sk.addEventListener('pointercancel', () => { S.barDrag = null; sk.classList.remove('dragging'); updateBar(); });
+  })();
   $('forgetOv').addEventListener('click', async () => { await cacheClear(); $('forgetOv').textContent = 'Saved analysis cleared'; });
   $('forget').addEventListener('click', async () => { await cacheClear(); $('forget').textContent = 'Saved analysis cleared'; });
 
