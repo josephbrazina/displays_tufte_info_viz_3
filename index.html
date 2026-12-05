@@ -3022,8 +3022,10 @@
   }
   function tick(){
     liveFrame();
-    if (scopeBox.open){ drawScopeBig(); updateBar(); if (S.playing) requestAnimationFrame(tick); else loopRunning = false; return; }
-    if (cmpBox.open){ drawCmp(); updateBar(); if (S.playing) requestAnimationFrame(tick); else loopRunning = false; return; }
+    // Pop-ups no longer freeze the page behind them: the enlarged oscilloscope (or the comparison)
+    // is drawn, and then the circles behind it keep moving with the song as well
+    if (scopeBox.open) drawScopeBig();
+    if (cmpBox.open) drawCmp();
     if (S.view === 'overview' && S.play) drawCell(S.play.album);
     else if (S.view === 'album' && S.play) drawTile(S.play);
     else if (S.view === 'song') drawSong();
