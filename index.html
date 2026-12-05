@@ -3165,7 +3165,11 @@
   $('albumArtist').addEventListener('click', () => { backToOverview(S.album.artist); });
   $('albumArtistBtn').addEventListener('click', () => { backToOverview(S.focus ? null : S.album.artist); });
   window.addEventListener('hashchange', () => { if (S.artists.length) focusArtist(artistFromHash(), true); });
-  $('songBack').addEventListener('click', backToAlbum);
+  // With the close-up open, it folds back into the whole song first, then the song returns to its album
+  $('songBack').addEventListener('click', () => {
+    if (S.microOpen && !reducedMotion()) closeMicro(() => { paceEnd = -1e9; backToAlbum(); });   // a planned second step, so it plays at full length
+    else backToAlbum();
+  });
   // With the close-up open, it folds back into the whole song first, then the song goes home
   $('songHome').addEventListener('click', () => {
     if (S.microOpen && !reducedMotion()) closeMicro(() => { paceEnd = -1e9; backToOverview(); });   // a planned second step, so it plays at full length
