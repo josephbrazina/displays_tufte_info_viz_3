@@ -201,7 +201,14 @@
   .grid.fit .tplot{ width:var(--tile); max-width:none; margin:0 auto; }
   .tile .dur{ color:var(--faint); font-weight:400; font-variant-numeric:tabular-nums; }
   .tile.playing .name{ font-weight:600; }
-  .tile.playing .no::before{ content:"▸ "; color:var(--ink); }
+  /* each song's play/pause button: just the icon, in the same light grey as the song numbers */
+  .tplay{ display:inline-grid; place-items:center; width:1.1rem; height:1.1rem; margin-right:.3em; vertical-align:-.2em; padding:0;
+    border:0; background:none; color:var(--faint); cursor:pointer; }
+  .tplay svg{ width:.62rem; height:.62rem; }
+  .tplay:hover{ color:var(--muted); }
+  .tplay:focus-visible{ outline:2px solid var(--ink); outline-offset:2px; }
+  .tplay:disabled{ opacity:.4; cursor:default; }
+  .tile.playing .no::before{ content:none; }   /* the play/pause button now marks the playing song */
   .tplot{ cursor:crosshair; position:relative; aspect-ratio:1 / 1; max-width:520px; }
   .tile h3{ min-width:0; }
   .tplot canvas{ position:absolute; inset:0; width:100%; height:100%; }
@@ -1673,13 +1680,26 @@
   const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const ease = p => p < 0.5 ? 4*p*p*p : 1 - Math.pow(-2*p + 2, 3)/2;
   const lerp = (a, b, e) => a + (b - a)*e;
-  let flyToken = 0, flyDone = null;
+  let flyToken = 0, flyDone = null, FLY_BG = '#f6f4ef';
+  // Quick repeated steps (Escape pressed several times in a row, say) do not skip their animations:
+  // each one that starts while the last is still running plays faster, down to a quarter of its time.
+  // Everything that moves for one step (the flight, the covers, the fades) shares the same pace.
+  let paceEnd = -1e9, paceAt = -1e9, paceK = 1, paceStreak = 0;
+  function pace(){
+    const now = performance.now();
+    if (now - paceAt < 80) return paceK;   // the same step asking again
+    paceStreak = now < paceEnd + 150 ? Math.min(3, paceStreak + 1) : 0;
+    paceK = [1, 0.55, 0.38, 0.25][paceStreak]; paceAt = now;
+    return paceK;
+  }
   function animate(dur, frame, done){
     cancelFly();
+    dur *= pace(); paceEnd = performance.now() + dur;
     const tok = ++flyToken, t0 = performance.now(), dpr = window.devicePixelRatio || 1;
-    fly.width = Math.round(window.innerWidth*dpr); fly.height = Math.round(window.innerHeight*dpr); fly.hidden = false;
+    FLY_BG = colors().bg;   // read once per flight: reading styles every frame is slow
+    fly.width = Math.round(window.innerWidth*dpr); fly.height = Math.round(window.innerHeight*dpr); fly.hidden = false; fly.style.opacity = '';
     const g = fly.getContext('2d');
-    flyDone = () => { flyDone = null; g.setTransform(1,0,0,1,0,0); g.clearRect(0, 0, fly.width, fly.height); fly.hidden = true; if (done) done(); };
+    flyDone = () => { flyDone = null; g.setTransform(1,0,0,1,0,0); g.clearRect(0, 0, fly.width, fly.height); fly.hidden = true; fly.style.opacity = ''; if (done) done(); };
     const step = now => {
       if (tok !== flyToken) return;
       const p = reducedMotion() ? 1 : Math.min(1, (now - t0)/dur);
@@ -1709,7 +1729,7 @@
     layerBox(g, alpha, x, y, R*1.02, lg => {
       // the whole disc is solid page colour underneath, so whatever lies behind never shows
       // through the gaps between the waveform rings or the empty centre
-      lg.fillStyle = colors().bg; lg.beginPath(); lg.arc(x, y, R + 0.5, 0, TAU); lg.fill();
+      lg.fillStyle = FLY_BG; lg.beginPath(); lg.arc(x, y, R + 0.5, 0, TAU); lg.fill();
       lg.save(); ringClip(lg, to.G, x, y, R); drawSnap(lg, to.img, to.G, x, y, R, 1); lg.restore();
       if (fromA > 0){ lg.save(); ringClip(lg, from.G, x, y, R); drawSnap(lg, from.img, from.G, x, y, R, fromA); lg.restore(); }
     }, 0);
@@ -1730,12 +1750,14 @@
   // Draw into a small offscreen square around (x, y) and composite it once at `alpha`, so
   // overlapping slices fade together as one picture instead of showing seams
   const LAYERS = [];
-  function layerBox(g, alpha, x, y, R, draw, idx){
+  function layerBox(g, alpha, x, y, R, draw, idx, res){
     if (alpha <= 0) return;
     if (alpha >= 1){ draw(g); return; }
-    const dpr = window.devicePixelRatio || 1, half = Math.ceil(R + 6), px = Math.ceil(2*half*dpr);
+    const dpr = res || window.devicePixelRatio || 1, half = Math.ceil(R + 6), px = Math.ceil(2*half*dpr);
     const L = LAYERS[idx] || (LAYERS[idx] = document.createElement('canvas'));
-    if (L.width < px || L.height < px){ L.width = L.height = px; }
+    // grown in generous steps: resizing a canvas reallocates it, and a circle that grows a little
+    // every frame would otherwise force that on every frame
+    if (L.width < px || L.height < px){ L.width = L.height = Math.ceil(px*1.5/256)*256; }
     const lg = L.getContext('2d');
     lg.setTransform(1,0,0,1,0,0); lg.clearRect(0, 0, px, px);
     lg.setTransform(dpr, 0, 0, dpr, -(x - half)*dpr, -(y - half)*dpr);
@@ -1750,20 +1772,27 @@
     const k = R / G.R1; g.save(); g.beginPath(); g.arc(x, y, Math.max(0, G.R0 - 0.5)*k, 0, TAU); g.clip();
     drawSnap(g, img, G, x, y, R, alpha); g.restore();
   }
+  let FAN_RING = false;   // set while a single song folds into an album that is fading in behind it
   function drawFan(g, img, G, x, y, R, i0, i1, c0, c1, n, alpha){
     if (alpha <= 0) return;
-    if (alpha < 1){ layerBox(g, alpha, x, y, R*(G.R1 + 1)/G.R1, lg => drawFan(lg, img, G, x, y, R, i0, i1, c0, c1, n, 1), 1); return; }
+    // a fading picture is in motion and on its way out: drawn at standard resolution with fewer
+    // slices, it costs a quarter of the work and looks the same
+    if (alpha < 1){ layerBox(g, alpha, x, y, R*(G.R1 + 1)/G.R1, lg => drawFan(lg, img, G, x, y, R, i0, i1, c0, c1, Math.min(n, 32), 1), 1, 1); return; }
     const k = R / G.R1, r0 = Math.max(0, G.R0 - 0.5), r1 = G.R1 + 0.5;
     const wc = Math.abs(c1 - c0)*TAU/n, ws = Math.abs(i1 - i0)*TAU/n;
     // Each slice shows exactly its own part of the image, stretched (or squeezed) sideways to the
     // width it now covers, so neighbouring slices join seamlessly with no repeated content
-    const st = ws > 1e-6 ? wc/ws : 1, w = wc*1.06 + 0.002;
+    const st = ws > 1e-6 ? wc/ws : 1, w = wc*1.06 + 0.002, pr = img.width / G.size;   // picture pixels per layout unit
     // one solid page-coloured backing under the whole fan (not one per slice, which leaves hairlines),
     // so nothing behind shows through the gaps between the waveform rings
     g.save(); g.translate(x, y); g.scale(k, k);
-    g.fillStyle = colors().bg; g.beginPath();
+    g.fillStyle = FLY_BG; g.beginPath();
     const span = Math.abs(c1 - c0)*TAU + w;
-    if (span >= TAU) g.arc(0, 0, r1, 0, TAU);
+    if (FAN_RING){   // over the rest of the album fading in: back only the ring itself, never the album beneath
+      const a0 = span >= TAU ? 0 : angOf(Math.min(c0, c1)) - w/2, a1 = span >= TAU ? TAU : angOf(Math.max(c0, c1)) + w/2;
+      g.arc(0, 0, r1, a0, a1); g.arc(0, 0, r0, a1, a0, true); g.closePath();
+    }
+    else if (span >= TAU) g.arc(0, 0, r1, 0, TAU);
     else { g.moveTo(0, 0); g.arc(0, 0, r1, angOf(Math.min(c0, c1)) - w/2, angOf(Math.max(c0, c1)) + w/2); g.closePath(); }
     g.fill(); g.restore();
     for (let i = 0; i < n; i++){
@@ -1771,7 +1800,19 @@
       g.save(); g.translate(x, y); g.scale(k, k);
       g.beginPath(); g.arc(0, 0, r1, a - w/2, a + w/2); g.arc(0, 0, r0, a + w/2, a - w/2, true); g.closePath(); g.clip();
       g.rotate(a); g.scale(1, st); g.rotate(-aImg);
-      g.drawImage(img, -G.cx, -G.cy, G.size, G.size);
+      // Only the part of the picture under this slice is drawn (its bounding box, found by taking
+      // the slice's corners back through the same rotation and stretch), not the whole picture
+      // clipped to a sliver: the same result for a small fraction of the work
+      const hw = w/2, ty = r1*Math.sin(hw)/st + 2, rx0 = r0*Math.cos(hw) - 2, rx1 = r1 + 2;
+      const ca = Math.cos(aImg), sa = Math.sin(aImg);
+      let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+      for (const qx of [rx0, rx1]) for (const qy of [-ty, ty]){
+        const px2 = qx*ca - qy*sa, py2 = qx*sa + qy*ca;
+        if (px2 < bx0) bx0 = px2; if (px2 > bx1) bx1 = px2; if (py2 < by0) by0 = py2; if (py2 > by1) by1 = py2;
+      }
+      const sx0 = Math.max(0, Math.floor(bx0 + G.cx)), sy0 = Math.max(0, Math.floor(by0 + G.cy));
+      const sx1 = Math.min(G.size, Math.ceil(bx1 + G.cx)), sy1 = Math.min(G.size, Math.ceil(by1 + G.cy));
+      if (sx1 > sx0 && sy1 > sy0) g.drawImage(img, sx0*pr, sy0*pr, (sx1 - sx0)*pr, (sy1 - sy0)*pr, sx0 - G.cx, sy0 - G.cy, sx1 - sx0, sy1 - sy0);
       g.restore();
     }
   }
@@ -1811,14 +1852,14 @@
       const dx = a.left - b.left, dy = a.top - b.top;
       const tf = k === 'cover' ? 'translate(' + dx + 'px,' + dy + 'px) scale(' + (a.width/b.width) + ',' + (a.height/b.height) + ')' : 'translate(' + dx + 'px,' + dy + 'px)';
       el.style.transformOrigin = '0 0';
-      el.animate([{ transform: tf }, { transform: 'none' }], { duration: 650, easing });
+      el.animate([{ transform: tf }, { transform: 'none' }], { duration: 650*pace(), easing });
       moved.add(el);
     }
     // everything else in the view fades in where it stands, once the glide has nearly landed
     [...v.children].forEach(c => {
       if ([...moved].some(m => m === c || c.contains(m))){
-        c.querySelectorAll(':scope > *').forEach(x => { if (![...moved].some(m => m === x || x.contains(m))) x.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380, delay: 430, easing: 'ease', fill: 'backwards' }); });
-      } else if (!c.contains(cv) && c.id !== 'grid') c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380, delay: 430, easing: 'ease', fill: 'backwards' });
+        c.querySelectorAll(':scope > *').forEach(x => { if (![...moved].some(m => m === x || x.contains(m))) x.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380*pace(), delay: 430*pace(), easing: 'ease', fill: 'backwards' }); });
+      } else if (!c.contains(cv) && c.id !== 'grid') c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380*pace(), delay: 430*pace(), easing: 'ease', fill: 'backwards' });
     });
   }
   function enter(el){
@@ -2082,7 +2123,8 @@
   function focusArtist(ar, fromHash){
     // Albums shown both before and after the change glide between their small and large places
     const prev = S.focus, next = ar || null;
-    const movers = S.view === 'overview' && !flyDone && !reducedMotion() && prev !== next && !(prev && next)
+    if (S.view === 'overview') cancelFly();   // a fold still running ends now, so its album can glide on from there
+    const movers = S.view === 'overview' && !reducedMotion() && prev !== next && !(prev && next)
       ? (prev || next).albums.filter(al => al.L && al.cv).map(al => ({ al, rect: al.cv.getBoundingClientRect(), G: al.L.G, img: copyCanvas(al.cv),
           thumb: al.thumb && !al.thumb.hidden ? al.thumb.getBoundingClientRect() : null }))
       : null;
@@ -2225,15 +2267,18 @@
     songs.forEach(o => o.b.t.cv.style.opacity = 0);
     animate(950, (g, p) => {
       const src = ringOf(from.rect, from.G), [cf, ov] = handoff(p);
+      fly.style.opacity = ov;   // every song shares the closing fade: fade the overlay once, not each song on its own
+      // measure every destination first, then change opacities, so the page is laid out once a frame
+      const dests = songs.map(o => o.b.t.L ? ringOf(o.b.t.cv.getBoundingClientRect(), o.b.t.L.G) : null);
+      songs.forEach((o, i) => { if (o.b.t.L && o.cf !== cf){ o.cf = cf; o.b.t.cv.style.opacity = cf; } });
       songs.forEach((o, i) => {
         const t = o.b.t; if (!t.L) return;
-        t.cv.style.opacity = cf;
         const q = stagger(p, i, songs.length), e = ease(q);
-        const dest = ringOf(t.cv.getBoundingClientRect(), t.L.G);
+        const dest = dests[i];
         const x = lerp(src.x, dest.x, e), y = lerp(src.y, dest.y, e), R = lerp(src.R, dest.R, e);
         const d0 = o.b.start/al.dur, d1 = o.b.end/al.dur, c0 = lerp(d0, 0, e), c1 = lerp(d1, ARC, e);
         const albumA = 1 - clamp01((q - 0.04)/0.36);   // the album's own pixels lift out, then give way to the song's
-        layerBox(g, ov, x, y, R, lg => {
+        layerBox(g, 1, x, y, R, lg => {
           drawFan(lg, o.img, o.G, x, y, R, 0, ARC, c0, c1, 48, 1);
           drawFan(lg, from.img, from.G, x, y, R, d0, d1, c0, c1, 48, albumA);
           drawCentre(lg, o.img, o.G, x, y, R, clamp01((e - 0.25)/0.55));
@@ -2252,6 +2297,7 @@
       if (t.durEl){ t.durEl.textContent = t.status === 'ready' ? fmt(t.dur) + gainLabel(t) : ''; t.durEl.title = ''; }
       if (t.nameEl) { t.nameEl.textContent = t.title; t.nameEl.title = t.title; }
     });
+    refreshPlaying();   // enables each song's play button once it is ready
   }
   // Fade a view in, except along the path to `keep` (which glides instead): every sibling on the
   // way down fades, so the kept element itself never dims
@@ -2261,7 +2307,7 @@
     let n = keep;
     while (n && n !== view){
       const p = n.parentElement;
-      [...p.children].forEach(c => { if (c !== n) c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 550, easing: 'ease', fill: 'backwards' }); });
+      [...p.children].forEach(c => { if (c !== n) c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 550*pace(), easing: 'ease', fill: 'backwards' }); });
       n = p;
     }
   }
@@ -2272,10 +2318,10 @@
     const b = el.getBoundingClientRect(); if (!b.width) return;
     el.style.transformOrigin = '0 0';
     el.animate([{ transform: 'translate(' + (fromRect.left - b.left) + 'px,' + (fromRect.top - b.top) + 'px) scale(' + (fromRect.width/b.width) + ',' + (fromRect.height/b.height) + ')' }, { transform: 'none' }],
-      { duration: 650, easing: 'cubic-bezier(.65,0,.35,1)' });
+      { duration: 650*pace(), easing: 'cubic-bezier(.65,0,.35,1)' });
     // keep the moving cover above the circles and labels it crosses
     el.style.position = 'relative'; el.style.zIndex = 6;
-    setTimeout(() => { el.style.zIndex = ''; el.style.position = ''; }, 680);
+    setTimeout(() => { el.style.zIndex = ''; el.style.position = ''; }, 680*pace());
   }
   // `focusTo` (an artist, or null for everyone) switches the home page's layout before anything moves,
   // so the album and its cover travel straight to their final place
@@ -2288,9 +2334,12 @@
     // From the album view, snapshot every song so each can fold back into its slice of the album's circle
     const songs = S.view === 'album' && al && al.status === 'ready' && al.bounds && !reducedMotion()
       ? al.bounds.filter(b => b.t.L && b.t.cv && b.t.status === 'ready').map(b => ({ b, G: b.t.L.G, rect: b.t.cv.getBoundingClientRect(), img: copyCanvas(b.t.cv), arc: songArc(b.t) }))
+      // From the song view, the song alone folds into its slice of the album's circle
+      : S.view === 'song' && al && al.status === 'ready' && al.bounds && S.song && S.layout && !reducedMotion()
+      ? al.bounds.filter(b => b.t === S.song).map(b => ({ b, G: S.layout.G, rect: cv.getBoundingClientRect(), img: copyCanvas(cv), arc: ARC }))
       : null;
     cancelFly(); resetMicro(); hideTip();
-    if (al) al.tracks.forEach(t => { t.base = null; t.sbase = null; });  // free memory
+    if (al) al.tracks.forEach(t => { t.sbase = null; });  // free the large song-view pictures; the small ones are kept for a quick return
     showView('overview');
     if (focusTo !== undefined && focusTo !== S.focus) setFocus(focusTo); else sizeCells();
     if (al) al.stripBox.scrollIntoView({ block:'center' });
@@ -2303,33 +2352,51 @@
   function foldIntoAlbum(al, songs, keep){
     enterAround($('vOverview'), keep);
     const alImg = al.L ? al.cv : null, alG = al.L && al.L.G;   // the album's live circle, as it will look
+    const partial = songs.length < al.bounds.length;
+    al.cfa = undefined;
     al.cv.style.opacity = 0;
     animate(950, (g, p) => {
       if (!al.L) return;
       const dest = ringOf(al.cv.getBoundingClientRect(), al.L.G);   // read live: the layout may still be settling
       const [cf, ov] = handoff(p);
-      al.cv.style.opacity = cf;
+      if (al.cfa !== cf){ al.cfa = cf; al.cv.style.opacity = cf; }
+      fly.style.opacity = ov;   // one shared closing fade for the whole overlay
+      // Only some songs flying home (from the song view, just the one): the rest of the album fades in
+      // where it sits, with a gap left in the ring for each song still on its way
+      if (partial && alImg){
+        const k = dest.R / alG.R1, rIn = Math.max(0, alG.R0 - 1)*k, rOut = (alG.R1 + 10)*k;
+        g.save(); g.beginPath(); g.rect(0, 0, window.innerWidth, window.innerHeight);
+        songs.forEach(o => { const a0 = angOf(o.b.start/al.dur), a1 = angOf(o.b.end/al.dur);
+          g.moveTo(dest.x + Math.cos(a0)*rIn, dest.y + Math.sin(a0)*rIn); g.arc(dest.x, dest.y, rOut, a0, a1); g.arc(dest.x, dest.y, rIn, a1, a0, true); g.closePath(); });
+        g.clip('evenodd');
+        drawSnap(g, alImg, alG, dest.x, dest.y, dest.R, clamp01(p/0.55));
+        g.restore();
+      }
+      FAN_RING = partial;
       songs.forEach((o, i) => {
         const q = stagger(p, i, songs.length), e = ease(q);
         const src = ringOf(o.rect, o.G);
         const x = lerp(src.x, dest.x, e), y = lerp(src.y, dest.y, e), R = lerp(src.R, dest.R, e);
         const d0 = o.b.start/al.dur, d1 = o.b.end/al.dur, c0 = lerp(0, d0, e), c1 = lerp(ARC, d1, e);
         const songA = 1 - clamp01((q - 0.6)/0.36);   // the song's pixels give way to the album's as it settles
-        layerBox(g, ov, x, y, R, lg => {
+        layerBox(g, 1, x, y, R, lg => {
           if (alImg) drawFan(lg, alImg, alG, x, y, R, d0, d1, c0, c1, 48, 1);
           drawFan(lg, o.img, o.G, x, y, R, 0, ARC, c0, c1, 48, songA);
           drawCentre(lg, o.img, o.G, x, y, R, 1 - clamp01(e/0.55));
         }, 0);
       });
-    }, () => { al.cv.style.opacity = ''; drawCell(al); });
+      FAN_RING = false;
+    }, () => { FAN_RING = false; al.cv.style.opacity = ''; drawCell(al); });
   }
   const songArc = t => ARC;   // every song fills its whole circle
   function buildGrid(al){
     const grid = $('grid'); grid.innerHTML = '';
     al.tracks.forEach(t => {
       const li = document.createElement('li'); li.className = 'tile';
-      li.innerHTML = '<h3><span class="no"></span><span class="name"></span><span class="dur"></span></h3><div class="tplot" tabindex="0" role="button"><canvas></canvas></div>';
+      li.innerHTML = '<h3><button class="tplay" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg></button><span class="no"></span><span class="name"></span><span class="dur"></span></h3><div class="tplot" tabindex="0" role="button"><canvas></canvas></div>';
       li.querySelector('.no').textContent = t.no;
+      t.playBtn = li.querySelector('.tplay');
+      t.playBtn.addEventListener('click', e => { e.stopPropagation(); if (t.status !== 'ready') return; if (S.play === t) toggle(); else playTrack(t, 0); });
       t.li = li; t.nameEl = li.querySelector('.name'); t.cv = li.querySelector('canvas'); t.box = li.querySelector('.tplot'); t.durEl = li.querySelector('.dur');
       t.box.setAttribute('aria-label', t.no + '. ' + t.title + '. Press Enter to enlarge, Space to play.');
       const hit = e => {
@@ -3008,7 +3075,15 @@
     if (S.playing) playTrack(t, to); else { S.offset = to; if (audio.dataset.k === t.key) setTime(to); drawAll(); }
   }
   function refreshPlaying(){
-    if (S.album) S.album.tracks.forEach(t => t.li && t.li.classList.toggle('playing', t === S.play));
+    if (S.album) S.album.tracks.forEach(t => {
+      if (t.li) t.li.classList.toggle('playing', t === S.play);
+      if (t.playBtn){   // each song's own button shows pause only while that song is playing
+        const on = t === S.play && S.playing;
+        t.playBtn.querySelector('path').setAttribute('d', on ? 'M6 4.5h4v15H6zM14 4.5h4v15h-4z' : 'M7 4.5v15l13-7.5z');
+        t.playBtn.setAttribute('aria-label', (on ? 'Pause ' : 'Play ') + t.title);
+        t.playBtn.disabled = t.status !== 'ready';
+      }
+    });
     updateBar();
   }
   function updateBar(){
